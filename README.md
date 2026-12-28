@@ -30,7 +30,7 @@ npm test
 | `npm run test:model` | The calculations: progress, delays, gates, warnings, search |
 | `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states |
 
-GitHub runs the same checks on each push to `main` and on each pull request.
+GitHub runs the same checks on each push, on every branch.
 
 If Chrome is already installed, `CHROME_PATH=/path/to/chrome npm run test:app` uses it instead of downloading a browser.
 
