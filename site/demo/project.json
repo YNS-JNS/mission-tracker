@@ -1,0 +1,747 @@
+{
+ "meta": {
+  "project": "Bibliothèque des Tilleuls (exemple)",
+  "updatedAt": "2026-01-14T17:00:00Z",
+  "copyDate": "2026-01-10",
+  "milestones": [
+   {
+    "date": "2025-12-19",
+    "label": "Catalogue en ligne",
+    "done": true
+   },
+   {
+    "date": "2026-01-30",
+    "label": "Réservations ouvertes",
+    "done": false
+   },
+   {
+    "date": "2026-03-06",
+    "label": "Ouverture au public",
+    "done": false
+   }
+  ]
+ },
+ "missions": {
+  "m01": {
+   "title": "Catalogue des livres en ligne",
+   "short": "Catalogue",
+   "order": 1,
+   "size": 3,
+   "objective": "Chercher un livre et savoir s’il est disponible.",
+   "startedAt": "2025-12-01",
+   "finishedAt": "2025-12-19"
+  },
+  "m02": {
+   "title": "Comptes des lecteurs",
+   "short": "Comptes",
+   "order": 2,
+   "size": 2,
+   "objective": "Chaque lecteur retrouve ses emprunts et ses rappels.",
+   "deps": [
+    "m01"
+   ],
+   "startedAt": "2025-12-20",
+   "finishedAt": "2026-01-09"
+  },
+  "m03": {
+   "title": "Réservations et retraits",
+   "short": "Réservations",
+   "order": 3,
+   "size": 2,
+   "objective": "Réserver un livre et venir le retirer au comptoir.",
+   "deps": [
+    "m02"
+   ],
+   "startedAt": "2026-01-10",
+   "targetEnd": "2026-01-30",
+   "targetSource": "estimation"
+  },
+  "m04": {
+   "title": "Borne de prêt",
+   "short": "Borne",
+   "order": 4,
+   "size": 2,
+   "objective": "Emprunter sans passer par le comptoir.",
+   "deps": [
+    "m03"
+   ],
+   "waiting": "Attend la porte G1",
+   "blocked": {
+    "reason": "Porte G1 fermée",
+    "by": [
+     "G1"
+    ],
+    "since": "2026-01-08"
+   }
+  },
+  "m05": {
+   "title": "Ouverture au public",
+   "short": "Ouverture",
+   "order": 5,
+   "size": 1,
+   "objective": "Accueillir les premiers lecteurs.",
+   "deps": [
+    "m04"
+   ],
+   "targetStart": "2026-03-02",
+   "targetEnd": "2026-03-06"
+  }
+ },
+ "features": {
+  "CAT-1": {
+   "title": "Fiches des livres",
+   "mission": "m01",
+   "order": 101,
+   "status": "terminee",
+   "priority": "normale",
+   "startedAt": "2025-12-01",
+   "finishedAt": "2025-12-08",
+   "proofs": [
+    {
+     "type": "pr",
+     "ref": "1",
+     "date": "2025-12-08",
+     "note": "42 tests réussis"
+    }
+   ],
+   "lot": "L1",
+   "sourceId": "CAT-1",
+   "acceptance": "Une fiche montre le titre, l’auteur et la disponibilité.",
+   "testIds": [
+    "T-01"
+   ]
+  },
+  "CAT-2": {
+   "title": "Recherche par titre et auteur",
+   "mission": "m01",
+   "order": 102,
+   "status": "terminee",
+   "priority": "haute",
+   "startedAt": "2025-12-08",
+   "finishedAt": "2025-12-19",
+   "proofs": [
+    {
+     "type": "pr",
+     "ref": "2",
+     "date": "2025-12-19",
+     "note": "67 tests réussis"
+    }
+   ],
+   "lot": "L1",
+   "sourceId": "CAT-2",
+   "testIds": [
+    "T-02"
+   ],
+   "tasks": {
+    "index": {
+     "title": "Index de recherche",
+     "order": 1,
+     "status": "terminee",
+     "finishedAt": "2025-12-12",
+     "proofs": [
+      {
+       "type": "pr",
+       "ref": "2",
+       "date": "2025-12-12"
+      }
+     ]
+    },
+    "accents": {
+     "title": "Recherche sans accents",
+     "order": 2,
+     "status": "terminee",
+     "finishedAt": "2025-12-19",
+     "proofs": [
+      {
+       "type": "pr",
+       "ref": "2",
+       "date": "2025-12-19"
+      }
+     ]
+    }
+   }
+  },
+  "CPT-1": {
+   "title": "Connexion par e-mail",
+   "mission": "m02",
+   "order": 201,
+   "status": "terminee",
+   "priority": "normale",
+   "startedAt": "2025-12-20",
+   "finishedAt": "2025-12-30",
+   "proofs": [
+    {
+     "type": "pr",
+     "ref": "3",
+     "date": "2025-12-30"
+    }
+   ],
+   "lot": "L2",
+   "sourceId": "CPT-1",
+   "deps": [
+    "CAT-1"
+   ]
+  },
+  "CPT-2": {
+   "title": "Rappels avant la date de retour",
+   "mission": "m02",
+   "order": 202,
+   "status": "terminee",
+   "priority": "normale",
+   "startedAt": "2025-12-30",
+   "finishedAt": "2026-01-09",
+   "proofs": [
+    {
+     "type": "pr",
+     "ref": "4",
+     "date": "2026-01-09"
+    }
+   ],
+   "lot": "L2",
+   "sourceId": "CPT-2"
+  },
+  "RES-1": {
+   "title": "Réserver un livre",
+   "mission": "m03",
+   "order": 301,
+   "status": "en_cours",
+   "priority": "haute",
+   "startedAt": "2026-01-10",
+   "targetEnd": "2026-01-22",
+   "targetSource": "estimation",
+   "lot": "L3",
+   "sourceId": "RES-1",
+   "summary": "La file d’attente est prête. Reste l’annulation.",
+   "acceptance": "Une réservation bloque le livre pendant trois jours.",
+   "deps": [
+    "CPT-1"
+   ],
+   "testIds": [
+    "T-03"
+   ],
+   "tasks": {
+    "file": {
+     "title": "File d’attente",
+     "order": 1,
+     "status": "terminee",
+     "finishedAt": "2026-01-13",
+     "proofs": [
+      {
+       "type": "pr",
+       "ref": "5",
+       "date": "2026-01-13",
+       "note": "91 tests réussis"
+      }
+     ]
+    },
+    "avis": {
+     "title": "Avis de disponibilité",
+     "order": 2,
+     "status": "a_valider",
+     "proofs": [
+      {
+       "type": "pr",
+       "ref": "6",
+       "note": "pas encore fusionnée"
+      }
+     ]
+    },
+    "annuler": {
+     "title": "Annuler une réservation",
+     "order": 3,
+     "status": "prete"
+    }
+   }
+  },
+  "RES-2": {
+   "title": "Retrait au comptoir",
+   "mission": "m03",
+   "order": 302,
+   "status": "a_faire",
+   "priority": "normale",
+   "targetEnd": "2026-01-30",
+   "targetSource": "estimation",
+   "lot": "L3",
+   "sourceId": "RES-2",
+   "deps": [
+    "RES-1"
+   ]
+  },
+  "RES-3": {
+   "title": "Statistiques des réservations",
+   "mission": "m03",
+   "order": 303,
+   "status": "a_faire",
+   "priority": "normale",
+   "targetEnd": "2026-01-12",
+   "lot": "L3",
+   "sourceId": "RES-3"
+  },
+  "BOR-1": {
+   "title": "Lecture des cartes",
+   "mission": "m04",
+   "order": 401,
+   "status": "a_faire",
+   "priority": "normale",
+   "blocked": {
+    "reason": "Matériel à choisir (DEC-2)",
+    "by": [
+     "DEC-2",
+     "G1"
+    ],
+    "since": "2026-01-08"
+   },
+   "lot": "L4",
+   "sourceId": "BOR-1"
+  },
+  "BOR-2": {
+   "title": "Écran de la borne",
+   "mission": "m04",
+   "order": 402,
+   "status": "a_faire",
+   "priority": "normale",
+   "lot": "L4",
+   "sourceId": "BOR-2"
+  },
+  "OUV-1": {
+   "title": "Essai avec dix lecteurs",
+   "mission": "m05",
+   "order": 501,
+   "status": "a_faire",
+   "priority": "normale",
+   "targetStart": "2026-03-02",
+   "targetEnd": "2026-03-06",
+   "lot": "L5",
+   "sourceId": "OUV-1"
+  }
+ },
+ "history": {
+  "h-1": {
+   "at": "2025-12-08T15:00:00Z",
+   "kind": "terminee",
+   "text": "Fiches des livres en ligne",
+   "mission": "m01",
+   "item": "CAT-1"
+  },
+  "h-2": {
+   "at": "2025-12-19T16:30:00Z",
+   "kind": "terminee",
+   "text": "Recherche par titre et auteur en ligne",
+   "mission": "m01",
+   "item": "CAT-2"
+  },
+  "h-3": {
+   "at": "2025-12-22T10:00:00Z",
+   "kind": "decision",
+   "text": "Connexion par e-mail retenue",
+   "mission": "m02"
+  },
+  "h-4": {
+   "at": "2025-12-30T14:00:00Z",
+   "kind": "terminee",
+   "text": "Connexion par e-mail en service",
+   "mission": "m02",
+   "item": "CPT-1"
+  },
+  "h-5": {
+   "at": "2026-01-08T09:15:00Z",
+   "kind": "bloquee",
+   "text": "Borne de prêt en attente du matériel",
+   "mission": "m04"
+  },
+  "h-6": {
+   "at": "2026-01-09T17:00:00Z",
+   "kind": "terminee",
+   "text": "Rappels de retour en service",
+   "mission": "m02",
+   "item": "CPT-2"
+  },
+  "h-7": {
+   "at": "2026-01-13T11:00:00Z",
+   "kind": "terminee",
+   "text": "File d’attente des réservations en service",
+   "mission": "m03",
+   "item": "RES-1"
+  },
+  "h-8": {
+   "at": "2026-01-14T17:00:00Z",
+   "kind": "validee",
+   "text": "Avis de disponibilité acceptés",
+   "mission": "m03",
+   "item": "RES-1"
+  }
+ },
+ "registers": {
+  "decisions": {
+   "items": {
+    "DEC-1": {
+     "order": 1,
+     "title": "Mode de connexion des lecteurs",
+     "status": "decidee",
+     "decidedAt": "2025-12-22",
+     "ownerRole": "Direction",
+     "lots": "L2",
+     "decisionRow": 4
+    },
+    "DEC-2": {
+     "order": 2,
+     "title": "Matériel de la borne",
+     "actionTitle": "Choisir le lecteur de cartes",
+     "status": "a_decider",
+     "dueDate": "2026-01-12",
+     "ownerRole": "Direction",
+     "lots": "L4",
+     "gateIds": [
+      "G1"
+     ],
+     "gateText": "G1",
+     "unlockIds": [
+      "BOR-1"
+     ],
+     "unlocks": "BOR-1",
+     "notes": "Deux modèles sont à comparer.",
+     "decisionRow": 5
+    },
+    "DEC-3": {
+     "order": 3,
+     "title": "Horaires de retrait",
+     "actionTitle": "Fixer les horaires de retrait",
+     "status": "a_decider",
+     "dueDate": "2026-01-15",
+     "ownerRole": "Direction",
+     "lots": "L3",
+     "decisionRow": 6
+    },
+    "ACT-1": {
+     "order": 4,
+     "title": "Inviter dix lecteurs volontaires",
+     "actionTitle": "Inviter dix lecteurs volontaires",
+     "status": "a_realiser",
+     "dueDate": "2026-02-20",
+     "ownerRole": "Accueil",
+     "lots": "L5",
+     "decisionRow": 7
+    },
+    "DEC-4": {
+     "order": 5,
+     "title": "Prêt entre bibliothèques",
+     "status": "peut_attendre",
+     "ownerRole": "Direction",
+     "decisionRow": 8
+    }
+   }
+  },
+  "gates": {
+   "items": {
+    "G0": {
+     "order": 0,
+     "title": "Démarrer le projet",
+     "conditions": {
+      "G0-1": {
+       "order": 1,
+       "title": "Budget voté",
+       "status": "remplie",
+       "expectedProof": "Délibération",
+       "targetDate": "2025-11-28",
+       "actualDate": "2025-11-28",
+       "ownerRole": "Direction"
+      }
+     }
+    },
+    "G1": {
+     "order": 1,
+     "title": "Installer la borne",
+     "conditions": {
+      "G1-1": {
+       "order": 1,
+       "title": "DEC-2 : matériel choisi",
+       "status": "a_remplir",
+       "expectedProof": "Décision consignée",
+       "targetDate": "2026-01-26",
+       "ownerRole": "Direction",
+       "links": [
+        "DEC-2"
+       ]
+      },
+      "G1-2": {
+       "order": 2,
+       "title": "Emplacement électrique vérifié",
+       "status": "remplie",
+       "expectedProof": "Compte rendu de visite",
+       "targetDate": "2026-01-12",
+       "actualDate": "2026-01-09",
+       "ownerRole": "Technique"
+      }
+     }
+    }
+   }
+  },
+  "tests": {
+   "items": {
+    "T-01": {
+     "order": 1,
+     "title": "Une fiche montre la disponibilité",
+     "level": "Intégration",
+     "status": "reussi",
+     "lots": "L1",
+     "implementedAt": "2025-12-05",
+     "executedAt": "2025-12-08",
+     "result": "Réussi",
+     "proof": "42 tests réussis le 8 décembre.",
+     "originalRow": 4
+    },
+    "T-02": {
+     "order": 2,
+     "title": "La recherche ignore les accents",
+     "level": "Unitaire",
+     "status": "reussi",
+     "lots": "L1",
+     "executedAt": "2025-12-19",
+     "result": "Réussi",
+     "proof": "67 tests réussis.",
+     "originalRow": 5
+    },
+    "T-03": {
+     "order": 3,
+     "title": "Deux lecteurs ne réservent pas le même exemplaire",
+     "level": "Intégration",
+     "status": "execute",
+     "lots": "L3",
+     "executedAt": "2026-01-13",
+     "originalRow": 6
+    },
+    "T-04": {
+     "order": 4,
+     "title": "La borne refuse une carte expirée",
+     "level": "Bout en bout",
+     "status": "specifie",
+     "lots": "L4",
+     "originalRow": 7
+    }
+   }
+  },
+  "risks": {
+   "items": {
+    "R-1": {
+     "order": 1,
+     "title": "Livraison tardive de la borne",
+     "probability": 3,
+     "impact": 3,
+     "mitigation": "Garder le comptoir ouvert.",
+     "ownerRole": "Direction",
+     "status": "ouvert",
+     "links": [
+      "DEC-2",
+      "G1"
+     ],
+     "originalRow": 4
+    },
+    "R-2": {
+     "order": 2,
+     "title": "Peu de volontaires pour l’essai",
+     "probability": 2,
+     "impact": 2,
+     "mitigation": "Inviter vingt lecteurs.",
+     "ownerRole": "Accueil",
+     "status": "ouvert",
+     "links": [
+      "ACT-1"
+     ],
+     "originalRow": 5
+    },
+    "R-3": {
+     "order": 3,
+     "title": "Pannes du réseau",
+     "probability": 1,
+     "impact": 3,
+     "mitigation": "Mode papier.",
+     "ownerRole": "Technique",
+     "status": "ouvert",
+     "originalRow": 6
+    }
+   }
+  }
+ },
+ "originals": {
+  "decisions": {
+   "tab": "Décisions",
+   "copyDate": "2026-01-10",
+   "columns": [
+    "ID",
+    "Titre",
+    "Responsable",
+    "Commentaire"
+   ],
+   "rows": {
+    "4": [
+     "DEC-1",
+     "Mode de connexion des lecteurs",
+     "Direction",
+     ""
+    ],
+    "5": [
+     "DEC-2",
+     "Matériel de la borne",
+     "Direction",
+     "Deux modèles sont à comparer."
+    ],
+    "6": [
+     "DEC-3",
+     "Horaires de retrait",
+     "Direction",
+     ""
+    ],
+    "7": [
+     "ACT-1",
+     "Inviter dix lecteurs volontaires",
+     "Accueil",
+     ""
+    ],
+    "8": [
+     "DEC-4",
+     "Prêt entre bibliothèques",
+     "Direction",
+     ""
+    ]
+   }
+  },
+  "taches": {
+   "tab": "Tâches",
+   "copyDate": "2026-01-10",
+   "columns": [
+    "ID",
+    "Tâche",
+    "Lot",
+    "Statut"
+   ],
+   "rows": {
+    "4": [
+     "CAT-1",
+     "Fiches des livres",
+     "L1",
+     "terminee"
+    ],
+    "5": [
+     "CAT-2",
+     "Recherche par titre et auteur",
+     "L1",
+     "terminee"
+    ],
+    "6": [
+     "CPT-1",
+     "Connexion par e-mail",
+     "L2",
+     "terminee"
+    ],
+    "7": [
+     "CPT-2",
+     "Rappels avant la date de retour",
+     "L2",
+     "terminee"
+    ],
+    "8": [
+     "RES-1",
+     "Réserver un livre",
+     "L3",
+     "en_cours"
+    ],
+    "9": [
+     "RES-2",
+     "Retrait au comptoir",
+     "L3",
+     "a_faire"
+    ],
+    "10": [
+     "RES-3",
+     "Statistiques des réservations",
+     "L3",
+     "a_faire"
+    ],
+    "11": [
+     "BOR-1",
+     "Lecture des cartes",
+     "L4",
+     "a_faire"
+    ],
+    "12": [
+     "BOR-2",
+     "Écran de la borne",
+     "L4",
+     "a_faire"
+    ],
+    "13": [
+     "OUV-1",
+     "Essai avec dix lecteurs",
+     "L5",
+     "a_faire"
+    ]
+   }
+  },
+  "tests": {
+   "tab": "Tests",
+   "copyDate": "2026-01-10",
+   "columns": [
+    "ID",
+    "Titre",
+    "Responsable",
+    "Commentaire"
+   ],
+   "rows": {
+    "4": [
+     "T-01",
+     "Une fiche montre la disponibilité",
+     "",
+     ""
+    ],
+    "5": [
+     "T-02",
+     "La recherche ignore les accents",
+     "",
+     ""
+    ],
+    "6": [
+     "T-03",
+     "Deux lecteurs ne réservent pas le même exemplaire",
+     "",
+     ""
+    ],
+    "7": [
+     "T-04",
+     "La borne refuse une carte expirée",
+     "",
+     ""
+    ]
+   }
+  },
+  "risques": {
+   "tab": "Risques",
+   "copyDate": "2026-01-10",
+   "columns": [
+    "ID",
+    "Titre",
+    "Responsable",
+    "Commentaire"
+   ],
+   "rows": {
+    "4": [
+     "R-1",
+     "Livraison tardive de la borne",
+     "Direction",
+     ""
+    ],
+    "5": [
+     "R-2",
+     "Peu de volontaires pour l’essai",
+     "Accueil",
+     ""
+    ],
+    "6": [
+     "R-3",
+     "Pannes du réseau",
+     "Technique",
+     ""
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,129 @@
+// Mission Tracker, app: navigation, search, theme and rendering. The page only reads: it holds no call that writes data.
+(function () {
+  'use strict';
+  const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
+  const NAV = [['dash', 'Tableau de bord', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['list', 'Fonctionnalités', 'fonctionnalites'], ['hist', 'Historique', 'historique'], ['doc', 'Comptes rendus', 'comptes-rendus']];
+  const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques']];
+  const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
+  const S = { featView: 'tableau', featTab: 'toutes', filters: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
+  let raw = null, P = null, problem = '', stale = false, timer = 0, originals = {}, opened = false;
+
+  // ---------- navigation
+  const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
+  const light = () => document.documentElement.dataset.look === 'light';
+  const link = ([i, l, p], on, n) => h`<a href="#${p}"${on ? raw_(' aria-current="page"') : ''}>${ic(i)}<span>${l}</span>${n ? h`<b>${n}</b>` : ''}</a>`;
+  function chrome() {
+    const r = route().page, open = P ? P.decisions.filter(d => d.open).length : 0, themeB = h`<button type="button" data-act="theme">${ic(light() ? 'moon' : 'sun')}${light() ? 'Thème sombre' : 'Thème clair'}</button>`;
+    const regs = REG.map(x => link(x, r === x[2], x[2] === 'decisions' ? open : 0));
+    $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div><div class="row who">${ic('user')}Consultation seule</div>${themeB}`);
+    $('morenav').innerHTML = out([[NAV[3], NAV[4], NAV[5]].map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, themeB]);
+    const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
+    $('bottom').innerHTML = out([b.map(([i, l, p]) => h`<a href="#${p}"${p === r ? raw_(' aria-current="page"') : ''}>${ic(i, 21)}${l}</a>`), h`<button type="button" data-act="more"${inB ? '' : raw_(' aria-current="page"')}>${ic('menu', 21)}Plus</button>`]);
+  }
+
+  // ---------- rendering
+  function page() {
+    const r = route();
+    if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id);
+    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S) };
+    return (views[r.page] || views.tableau)();
+  }
+  function render(keep) {
+    chrome();
+    const main = $('main'), f = document.activeElement, id = keep && f && main.contains(f) && f.id, sel = id && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
+    const key = f && main.contains(f) && f.dataset && f.dataset.set ? [f.dataset.set, f.dataset.value] : null, x = keep && $('gs') ? $('gs').scrollLeft : null;
+    const openO = keep ? [...main.querySelectorAll('details.orig[open]')].map(d => [...main.querySelectorAll('details.orig')].indexOf(d)) : [];
+    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses missions sont enregistrées.') : problem === 'signin' ? state('lock', 'Connectez-vous pour voir le projet', 'Les données sont réservées aux personnes autorisées par le propriétaire du projet.') : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
+    S.wide = wide.matches; 
+    main.innerHTML = out(page());
+    openO.forEach(i => { const d = main.querySelectorAll('details.orig')[i]; if (d) d.open = true; });
+    if (id && $(id)) { $(id).focus({ preventScroll: true }); if (sel && sel[0] != null) try { $(id).setSelectionRange(...sel); } catch (e) { /* not a text field */ } }
+    else if (key) { const el = [...main.querySelectorAll(`[data-set="${key[0]}"]`)].find(e => e.dataset.value === key[1]); if (el) el.focus({ preventScroll: true }); }
+    const gs = $('gs'); if (gs) { if (x != null) gs.scrollLeft = x; else { const now = gs.querySelector('.now'); gs.scrollLeft = Math.max(0, now.offsetLeft - gs.clientWidth * (S.ganttRange === 'tout' ? .4 : .25)); } }
+    offline();
+  }
+  function offline() { const o = $('offline'), show = !!P && (stale || navigator.onLine === false); o.hidden = !show; if (show) o.innerHTML = out(h`${ic('off', 17)}<span>Dernière version connue, données du ${V.stamp(P.updatedAt)}. La page se met à jour dès le retour du réseau.</span>`); }
+  let queued = 0;
+  function update() { // several snapshots can land together: one calculation, one render
+    if (queued) return; queued = requestAnimationFrame(() => {
+      queued = 0; if (!raw) return;
+      if (!Object.keys(raw.missions || {}).length) { P = null; problem = 'empty'; render(); return; }
+      const first = !P; P = build(raw); problem = '';
+      if (first && !opened) { opened = true; const c = P.current; if (c) S.open.add(c.order); enter(true); } else render(true);
+    });
+  }
+  /** A new address: open what it names, go back to the top. */
+  function enter(first) {
+    const r = route(); if (r.kind === 'mission') S.open.add(+r.id);
+    if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; }
+    const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
+    render(list); document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
+    else if (list || (r.kind === 'g' && !first)) scrollTo(0, y); else if (!first) { scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
+    const all = [...NAV, ...REG].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
+  }
+
+  // ---------- actions
+  let toastT; const toast = s => { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500); };
+  async function copy(s, ok) { try { await navigator.clipboard.writeText(s); toast(ok); } catch (e) { toast('La copie est bloquée par le navigateur.'); } }
+  function download(f) { const u = URL.createObjectURL(f.data instanceof Blob ? f.data : new Blob([f.data])), a = document.createElement('a'); a.href = u; a.download = f.filename; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
+  async function save(make, what) { try { toast('Préparation du fichier…'); const f = await make(); download(f); toast(`${what} enregistré.`); } catch (e) { toast(`Le ${what} n’a pas pu être enregistré.`); } }
+  const ACT = {
+    search: openSearch, more: () => $('more').showModal(), close: el => el.closest('dialog').close(), retry: () => { problem = ''; $('main').innerHTML = '<div class="skel" role="status" aria-label="Chargement du projet"><i></i><i></i><i></i></div>'; start(); },
+    theme: () => { if (light()) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = 'light'; try { localStorage.setItem('mt2-look', light() ? 'light' : 'dark'); } catch (e) { /* private browsing */ } chrome(); },
+    fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
+    kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },
+    'clear-filters': () => { S.filters = {}; S.featTab = 'toutes'; render(true); },
+    'copy-link': () => copy(location.href, 'Lien copié.'), 'copy-report': () => copy(EXPORTS.text(P, V.report(P, S.report)), 'Compte rendu copié.'),
+    'pdf-report': () => save(() => EXPORTS.pdf('report', P, S), 'PDF'), 'pdf-roadmap': () => save(() => EXPORTS.pdf('roadmap', P, S), 'PDF'),
+  };
+  document.addEventListener('click', e => {
+    const s = e.target.closest('[data-set]'); if (s) { e.preventDefault(); S[s.dataset.set] = s.dataset.value; render(true); return; }
+    const a = e.target.closest('[data-act]'); if (a) { const k = a.dataset.act; if (k.startsWith('csv-')) save(() => EXPORTS.csv(k.slice(4), P, S), 'CSV'); else ACT[k](a); return; }
+    if (e.target.matches('dialog')) e.target.close();
+    const l = e.target.closest('a[href^="#"]'); if (l && l.getAttribute('href') === location.hash) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); const m = /^#mission-(\d+)$/.exec(location.hash); if (m) { S.open.add(+m[1]); render(true); } }
+  });
+  document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.filter; if (!k) return; if (k === 'histPeriod') S.histPeriod = e.target.value; else S.filters[k] = e.target.value; render(true); });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+    if (e.key === ' ' && e.target.matches('a[role=button]')) { e.preventDefault(); e.target.click(); }
+  });
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!(d instanceof HTMLDetailsElement)) return;
+    if (d.dataset.mis) { const m = +d.dataset.mis; d.open ? S.open.add(m) : S.open.delete(m); const b = document.querySelector('[data-act=fold]'); if (b) b.textContent = P.missions.every(x => S.open.has(x.order)) ? 'Tout replier' : 'Tout déplier'; }
+    if (d.dataset.orig && d.open) showOriginal(d);
+  }, true);
+  async function showOriginal(d) { // the copy of the sheet is read only when someone opens a row
+    const k = d.dataset.orig, box = d.querySelector('.orig-body');
+    try { if (!originals[k]) originals[k] = await window.SOURCE.original(k); const r = V.originalRow(originals[k], d.dataset.id, d.dataset.row); box.innerHTML = r ? out(r) : 'Cette ligne n’est pas dans la copie du classeur.'; box.classList.toggle('muted', !r); } catch (e) { box.textContent = 'La ligne ne se charge pas. Refermez puis rouvrez pour réessayer.'; }
+  }
+
+  // ---------- search
+  let hits = [], pick = 0; const GROUP = 6;
+  function openSearch() { if (!P) return; $('more').open && $('more').close(); if (!$('search').open) $('search').showModal(); $('q').select(); $('q').focus(); find(); }
+  function find() {
+    const q = $('q').value.trim(), found = q ? search(P, q) : [], g = new Map(); found.forEach(x => { g.has(x.kind) || g.set(x.kind, []); g.get(x.kind).push(x); });
+    hits = []; pick = 0;
+    $('hits').innerHTML = out(!q ? h`<p class="muted" style="padding:14px">Cherchez dans les missions, les tâches, les décisions, les portes, les tests, les risques et l’historique.</p>` : !found.length ? h`<p class="muted" style="padding:14px">Aucun résultat pour « ${q} ». Essayez un autre mot ou un identifiant.</p>` : [...g].map(([k, l]) => h`<h3>${k}${l.length > GROUP ? `, ${GROUP} premiers sur ${l.length}` : ''}</h3>${l.slice(0, GROUP).map(x => { hits.push(x); return h`<a href="${x.href}" role="option" id="hit-${hits.length - 1}" aria-selected="${String(hits.length === 1)}">${ic(x.icon)}<span class="grow"><span class="mt-title" style="display:block">${x.title}</span><span class="mt-meta">${x.sub}</span></span>${x.state ? status(x.state) : ''}</a>`; })}`));
+    $('q').setAttribute('aria-activedescendant', hits.length ? 'hit-0' : ''); $('hits').scrollTop = 0;
+  }
+  const move = d => { if (!hits.length) return; $('hit-' + pick).setAttribute('aria-selected', 'false'); pick = (pick + d + hits.length) % hits.length; const el = $('hit-' + pick); el.setAttribute('aria-selected', 'true'); el.scrollIntoView({ block: 'nearest' }); $('q').setAttribute('aria-activedescendant', 'hit-' + pick); };
+  $('q').addEventListener('input', find);
+  $('q').addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if (e.key === 'Enter' && hits[pick]) { e.preventDefault(); $('hit-' + pick).click(); } });
+
+  // ---------- live data
+  let stop = null;
+  function start() {
+    if (stop) stop();
+    const fail = kind => { clearTimeout(timer); if (P) { stale = true; offline(); } else { problem = kind; render(); } };
+    clearTimeout(timer); timer = setTimeout(() => fail('error'), 12000);
+    stop = window.SOURCE.subscribe(data => { clearTimeout(timer); stale = false; raw = data; update(); }, e => fail(e && e.code === 'signin' ? 'signin' : 'error'));
+  }
+  addEventListener('hashchange', () => { if (P) enter(); else chrome(); });
+  addEventListener('online', offline); addEventListener('offline', offline);
+  wide.addEventListener('change', () => { if (P) render(true); });
+  let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (P && route().page === 'tableau') render(true); }, 200); });
+  let day = isoDay(new Date()); setInterval(() => { const d = isoDay(new Date()); if (d !== day && raw) { day = d; update(); } }, 60000); // "today" moves at midnight
+  document.querySelector('#top .iconbtn').innerHTML = out(ic('search', 21)); document.querySelector('#search .iconbtn').innerHTML = out(ic('x', 20)); $('qic').innerHTML = out(ic('search', 20));
+  chrome(); start();
+})();
