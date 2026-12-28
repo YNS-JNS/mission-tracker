@@ -9,7 +9,7 @@ let site, browser, online;
 before(async () => { [site, browser, online] = await Promise.all([serve(), chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }), supabase()]); });
 after(async () => { await browser?.close(); site?.close(); await online?.db.close(); });
 async function open(who, hash = '', opt = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opt.context }), page = await context.newPage(), problems = [], outside = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', ...opt.context }), page = await context.newPage(), problems = [], outside = [];
   page.on('pageerror', e => problems.push(String(e))); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
   page.on('request', r => { const u = r.url(); if (!u.startsWith(site.url) && !u.startsWith(URL_) && !/^(data|blob):/.test(u)) outside.push(u); });
   await online.prepare({ who, ...opt })(page); await page.goto(site.url + (hash && '#' + hash)); await page.waitForSelector('h1, .mt-state');
@@ -32,7 +32,7 @@ test('an address that is not authorised is told so, and sees nothing', async () 
   s = await open(null, '', { refuse: 'address not authorised' }); await s.page.click('text=Continuer avec Google'); await s.page.waitForSelector('text=n’est pas autorisée'); assert.equal(new URL(s.page.url()).search, ''); await s.close();
 });
 test('a change in the database shows without reloading', async () => {
-  const s = await open('reader', 'f-RES-1'); await s.page.waitForSelector('h1'); await s.page.waitForTimeout(300);
+  const s = await open('reader', 'f-RES-1', { context: { reducedMotion: 'no-preference' } }); await s.page.waitForSelector('h1'); await s.page.waitForTimeout(700);
   await online.db.exec("update public.documents set data = jsonb_set(data, '{title}', '\"Titre changé en direct\"') where collection = 'features' and id = 'RES-1'"); s.page.change();
   await s.page.waitForSelector('h1:has-text("Titre changé en direct")'); assert.equal(await s.page.evaluate(() => document.getAnimations().length), 0, 'the page does not move'); await s.close();
 });

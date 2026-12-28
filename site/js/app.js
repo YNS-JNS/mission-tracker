@@ -29,6 +29,14 @@
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   const move_ = (el, frames, duration) => { if (el && !calm.matches) el.animate(frames, { duration, easing: 'cubic-bezier(.2,.7,.3,1)' }); };
   const settle = el => move_(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 170);
+  /** Turns the page like the leaf of a book: towards the left for what comes later in the menu, back for what comes before.
+   *  The browser animates a picture of the old page, so the new one is ready at once. Without that ability, it just settles. */
+  const place = r => [...NAV, ...REG, ACCESS].findIndex(x => x[2] === r.page) * 2 + (r.kind ? 1 : 0);
+  function turn(from, to, draw) {
+    if (calm.matches || !document.startViewTransition) { draw(); settle($('main')); return; }
+    document.documentElement.dataset.turn = place(to) < place(from) ? 'back' : 'next';
+    document.startViewTransition(draw).ready.catch(() => { /* a hidden tab, or another page asked meanwhile: nothing to animate */ });
+  }
   const LISTS = '#main .scroll,#main .kan,#main .gantt,#main .reg,#main .paper';
 
   // ---------- rendering
@@ -63,16 +71,22 @@
     });
   }
   /** A new address: open what it names, go back to the top. */
+  let last = null; // the page shown before
   function enter(first) {
-    const r = route(); if (r.kind === 'mission') S.open.add(+r.id);
+    const r = route(), from = last; last = r; if (r.kind === 'mission') S.open.add(+r.id);
     if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; if (d && !V.within(P, S, 'decisions')(d)) S.regs.decisions = {}; }
     const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
-    render(list); settle(list ? document.querySelector('.sticky') : $('main')); if (first) move_(document.querySelector('.score .mt-line'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], 600);
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
-    if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
-    else if (list || (r.kind === 'g' && !first)) scrollTo(0, y); else if (!first) { scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
+    const same = from && from.page === r.page && ['g', 'mission'].includes(r.kind);
+    if (first || list || same) { show(r, first, list, y); settle(first ? $('main') : list ? document.querySelector('.sticky') : null); } else turn(from || r, r, () => { if (P) show(r, first, list, y); });
+    if (first) move_(document.querySelector('.score .mt-line'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], 600);
     if (r.page === 'acces' && owner()) members();
     const all = [...NAV, ...REG, ACCESS].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
+  }
+  function show(r, first, list, y) {
+    render(list);
+    if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
+    else if (list || (r.kind === 'g' && !first)) scrollTo(0, y); else if (!first) { scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
   }
 
   // ---------- access list, owner only

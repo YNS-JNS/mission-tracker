@@ -133,4 +133,14 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 dialog[open]{animation:rise .16s cubic-bezier(.2,.7,.3,1)}dialog[open]::backdrop{animation:fade .16s}#toast{animation:fade .16s}
 .skel i{animation:wait 1.4s ease-in-out infinite alternate}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}@keyframes fade{from{opacity:0}}@keyframes wait{to{opacity:.45}}
+/* Page tournée : l’image de l’ancienne page pivote autour de la reliure, à gauche du contenu. Le menu ne bouge pas. */
+:root{--spine:224px}#side{view-transition-name:side}#top{view-transition-name:top}#bottom{view-transition-name:bottom}
+::view-transition{pointer-events:none}::view-transition-group(*){animation-duration:.34s}
+::view-transition-old(side),::view-transition-old(top),::view-transition-old(bottom){display:none}::view-transition-new(side),::view-transition-new(top),::view-transition-new(bottom){animation:none}
+::view-transition-image-pair(root){isolation:auto}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal;transform-origin:var(--spine) 50%;clip-path:inset(0 0 0 var(--spine))}
+[data-turn=next]::view-transition-old(root){z-index:1;animation:leaf .34s cubic-bezier(.45,.05,.55,.95) both}[data-turn=next]::view-transition-new(root){animation:under .34s ease-out}
+[data-turn=back]::view-transition-new(root){animation:leaf .34s cubic-bezier(.45,.05,.55,.95) reverse both}[data-turn=back]::view-transition-old(root){animation:under .34s ease-in reverse both}
+@keyframes leaf{0%{transform:perspective(5200px);filter:none}82%{opacity:1}to{transform:perspective(5200px) rotateY(-90deg);filter:brightness(.72);opacity:0}}@keyframes under{from{filter:brightness(.82)}}
+@media(max-width:999px){:root{--spine:0px}}
 @media(prefers-reduced-motion:reduce){*,::backdrop{transition:none!important;animation:none!important}.card:hover,.gate:hover,.mt-button:active,.iconbtn:active{transform:none}}

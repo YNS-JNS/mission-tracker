@@ -8,7 +8,7 @@ let site, browser; const PAGES = ['tableau', 'semaine', 'roadmap', 'gantt', 'fon
 before(async () => { site = await serve(); browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); });
 after(async () => { await browser?.close(); site?.close(); });
 async function open(hash = '', opt = {}, prepare) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opt }), page = await context.newPage(), problems = [], outside = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce', ...opt }), page = await context.newPage(), problems = [], outside = [];
   page.on('pageerror', e => problems.push(String(e))); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
   page.on('request', r => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob):/.test(u)) outside.push(u); });
   await page.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.CONFIG = { url: '', key: '', providers: [] };" })); // the sample, whatever the site is connected to
@@ -87,9 +87,16 @@ test('the page speaks with one vocabulary', async () => {
   const nav = await s.page.innerText('#side'); for (const w of ['Backlog', 'Chronologie', 'Activité', 'Rapports']) assert.ok(nav.includes(w), w); await s.close();
 });
 test('motion follows the reader, never a refresh, and stops when the system asks for calm', async () => {
-  const running = s => s.page.evaluate(() => document.getAnimations().filter(a => !(a instanceof CSSTransition)).length), go = (s, h) => s.page.evaluate(x => new Promise(ok => { addEventListener('hashchange', () => ok(document.getAnimations().filter(a => !(a instanceof CSSTransition)).length), { once: true }); location.hash = x; }), h);
-  const s = await open('tableau'); await s.page.waitForTimeout(700); assert.equal(await go(s, 'risques'), 1); await s.page.waitForTimeout(400); assert.equal(await running(s), 0, 'nothing keeps moving'); await s.page.fill('#risques-texte', 'a'); assert.equal(await running(s), 0, 'typing does not move the list'); await s.close();
-  const c = await open('tableau', { reducedMotion: 'reduce' }); assert.equal(await go(c, 'risques'), 0); await c.page.keyboard.press('Control+k'); assert.equal(await running(c), 0); assert.deepEqual(c.problems, []); await c.close();
+  const moving = s => s.page.evaluate(() => document.getAnimations().filter(a => !(a instanceof CSSTransition)).length), s = await open('risques', { reducedMotion: 'no-preference' }); await s.page.waitForTimeout(700); assert.equal(await moving(s), 0, 'nothing keeps moving');
+  await s.page.fill('#risques-texte', 'a'); assert.equal(await moving(s), 0, 'typing does not move the list'); await s.page.keyboard.press('Control+k'); assert.ok(await moving(s) > 0); await s.close();
+  const c = await open('tableau', { reducedMotion: 'reduce' }); await c.page.keyboard.press('Control+k'); assert.equal(await moving(c), 0); assert.deepEqual(c.problems, []); await c.close();
+});
+test('another page turns like a leaf, forwards or backwards, quickly, and the last one asked for wins', async () => {
+  const s = await open('tableau', { reducedMotion: 'no-preference' }), go = h => s.page.evaluate(x => { location.hash = x; }, h), leaf = () => s.page.evaluate(() => document.getAnimations().filter(a => a.animationName === 'leaf').map(a => [a.effect.pseudoElement, a.effect.getComputedTiming().duration])); await s.page.waitForTimeout(700);
+  const turned = async (h, title) => { await go(h); await s.page.waitForSelector(`h1:text-is("${title}")`); await s.page.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'leaf')); const l = await leaf(); await s.page.waitForFunction(() => !document.getAnimations().length, null, { timeout: 1500 }); return l; };
+  assert.deepEqual(await turned('risques', 'Risques'), [['::view-transition-old(root)', 340]]); assert.deepEqual(await turned('gantt', 'Chronologie'), [['::view-transition-new(root)', 340]]);
+  await s.page.evaluate(() => { for (const h of ['lots', 'tests', 'regles', 'historique']) { location.hash = h; } }); await s.page.waitForSelector('h1:text-is("Activité")'); await s.page.waitForTimeout(500); assert.equal(await s.page.innerText('h1'), 'Activité'); assert.equal(await s.page.title(), 'Activité, Mission Tracker'); assert.equal(await s.page.evaluate(() => scrollY), 0);
+  await s.page.evaluate(() => { document.startViewTransition = undefined; }); await go('lots'); await s.page.waitForSelector('h1:text-is("Avancement par lot")'); assert.deepEqual(s.problems, []); await s.close();
 });
 test('hostile text stays text', async () => {
   const s = await open('', {}, page => page.route('**/project.json', async r => { const d = await (await r.fetch()).json(), x = '<img src=x onerror="window.hacked=1">';
