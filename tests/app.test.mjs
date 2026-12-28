@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-let site, browser; const PAGES = ['tableau', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'lots', 'regles', 'l-L3', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
+let site, browser; const PAGES = ['tableau', 'semaine', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'lots', 'regles', 'l-L3', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
 before(async () => { site = await serve(); browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); });
 after(async () => { await browser?.close(); site?.close(); });
 async function open(hash = '', opt = {}, prepare) {
@@ -47,7 +47,7 @@ test('CSV and PDF exports', async () => {
   assert.deepEqual(s.problems, []); await s.close();
 });
 test('lots: the table, one lot, and its export', async () => {
-  const s = await open('lots'); assert.match(await s.text(), /4 éléments terminés sur 10, soit 40 %/); assert.match(await s.text(), /Selon la porte G1/); assert.match(await s.text(), /Lots ajoutés en cours de route/); assert.deepEqual(await s.page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(x => x.id); return ids.filter((x, i) => ids.indexOf(x) !== i); }), []);
+  const s = await open('lots'); assert.match(await s.text(), /4 tickets terminés sur 10, soit 40 %/); assert.match(await s.text(), /Selon la porte G1/); assert.match(await s.text(), /Lots ajoutés en cours de route/); assert.deepEqual(await s.page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(x => x.id); return ids.filter((x, i) => ids.indexOf(x) !== i); }), []);
   const [d] = await Promise.all([s.page.waitForEvent('download'), s.page.click('[data-act=csv-lots]')]); assert.equal((await readFile(await d.path())).toString('utf8').trim().split('\r\n').length, 1 + 5);
   await s.page.click('#main a[href="#l-L3"]'); await s.page.waitForSelector('text=Lot L3 : Réservation en ligne'); assert.match(await s.text(), /Attendu par/); assert.deepEqual(s.problems, []); await s.close();
 });
@@ -69,10 +69,33 @@ test('with a final copy, the original row comes from it', async () => {
   const s = await open('d-DEC-2', {}, page => page.route('**/project.json', async r => { const d = await (await r.fetch()).json(); d.meta.finalCopy = '2026-01-14'; for (const k of Object.keys(d.originals)) { d.originals['final-' + k] = structuredClone(d.originals[k]); for (const row of Object.values(d.originals['final-' + k].rows)) row[1] = 'Seconde copie'; } await r.fulfill({ json: d }); }));
   await s.page.locator('details.orig summary').first().click(); await s.page.waitForFunction(() => /Seconde copie/.test(document.querySelector('.orig-body').innerText)); assert.deepEqual(s.problems, []); await s.close();
 });
+test('this week: what is late, what comes, what can start', async () => {
+  const s = await open('semaine'), panel = t => s.page.locator('.mt-panel', { has: s.page.locator(`h2:text-is("${t}")`) }).innerText();
+  assert.match(await panel('En retard'), /Retrait au comptoir|DEC-2/); assert.match(await panel('En cours'), /Réserver un livre/); assert.match(await panel('Possible maintenant'), /Annuler une réservation/); assert.equal(await s.page.locator('h2:text-is("À vérifier")').count(), 0);
+  await s.page.evaluate(() => { location.hash = 'f-RES-2'; }); assert.match(await s.text(), /Attend : Réserver un livre/); assert.deepEqual(s.problems, []); await s.close();
+});
+test('the possible features have their own tab', async () => {
+  const s = await open('fonctionnalites'); await s.page.click('[data-set=featTab][data-value=possibles]'); assert.equal(await s.page.locator('.mt-table tbody tr').count(), 1); await s.close();
+});
+test('the journal opens on demand, with words instead of codes', async () => {
+  const s = await open('f-RES-1'), box = s.page.locator('details[data-changes] .orig-body'); assert.match(await box.textContent(), /Chargement/); await s.page.click('details[data-changes] summary');
+  await s.page.waitForFunction(() => /En revue/.test(document.querySelector('details[data-changes] .orig-body').innerText)); const t = await box.innerText(); assert.match(t, /Avant : En cours/); assert.match(t, /Échéance/); assert.doesNotMatch(t, /a_valider|en_cours|targetEnd|\[object/);
+  await s.page.evaluate(() => { location.hash = 'r-R-1'; }); await s.page.click('details[data-changes] summary'); await s.page.waitForSelector('text=Aucune modification enregistrée'); assert.deepEqual(s.problems, []); await s.close();
+});
+test('the page speaks with one vocabulary', async () => {
+  const s = await open(); for (const p of PAGES) { await s.page.evaluate(h => { location.hash = h; }, p); await s.page.waitForTimeout(40); assert.deepEqual((await s.page.innerText('#shell')).replaceAll('Mission Tracker', '').match(/\bmissions?\b|fonctionnalité|comptes rendus|\bgantt\b|(?<!sous-)tâches?(?!\p{L})/iu), null, p); }
+  const nav = await s.page.innerText('#side'); for (const w of ['Backlog', 'Chronologie', 'Activité', 'Rapports']) assert.ok(nav.includes(w), w); await s.close();
+});
+test('motion follows the reader, never a refresh, and stops when the system asks for calm', async () => {
+  const running = s => s.page.evaluate(() => document.getAnimations().filter(a => !(a instanceof CSSTransition)).length), go = (s, h) => s.page.evaluate(x => new Promise(ok => { addEventListener('hashchange', () => ok(document.getAnimations().filter(a => !(a instanceof CSSTransition)).length), { once: true }); location.hash = x; }), h);
+  const s = await open('tableau'); await s.page.waitForTimeout(700); assert.equal(await go(s, 'risques'), 1); await s.page.waitForTimeout(400); assert.equal(await running(s), 0, 'nothing keeps moving'); await s.page.fill('#risques-texte', 'a'); assert.equal(await running(s), 0, 'typing does not move the list'); await s.close();
+  const c = await open('tableau', { reducedMotion: 'reduce' }); assert.equal(await go(c, 'risques'), 0); await c.page.keyboard.press('Control+k'); assert.equal(await running(c), 0); assert.deepEqual(c.problems, []); await c.close();
+});
 test('hostile text stays text', async () => {
   const s = await open('', {}, page => page.route('**/project.json', async r => { const d = await (await r.fetch()).json(), x = '<img src=x onerror="window.hacked=1">';
-    Object.values(d.features).forEach(f => { f.title = x; f.summary = x; f.lot = x; f.priority = 'haute'; (f.proofs || []).forEach(p => { p.ref = '"' + x; }); }); d.meta.project = x; d.missions.m03.title = x; d.history['h-8'].text = x; for (const r of ['lots', 'rules', 'risks']) Object.values(d.registers[r].items).forEach(i => { i.title = i.text = i.notes = i.ownerRole = i.plannedText = x; }); await r.fulfill({ json: d }); }));
+    Object.values(d.features).forEach(f => { f.title = x; f.summary = x; f.lot = x; f.priority = 'haute'; (f.proofs || []).forEach(p => { p.ref = '"' + x; }); }); d.meta.project = x; d.missions.m03.title = x; d.history['h-8'].text = x; d.features['RES-1'].reopened = [{ at: '2026-01-14', reason: x }]; d.changes['features/RES-1'].forEach(c => { c.title = x; c.fields = { title: { from: x, to: x + x }, blocked: { from: null, to: { reason: x } }, [x]: { from: x, to: 1 } }; }); for (const r of ['lots', 'rules', 'risks']) Object.values(d.registers[r].items).forEach(i => { i.title = i.text = i.notes = i.ownerRole = i.plannedText = x; }); await r.fulfill({ json: d }); }));
   for (const p of PAGES) { await s.page.evaluate(h => { location.hash = h; }, p); await s.page.waitForTimeout(40); }
+  await s.page.evaluate(() => { location.hash = 'f-RES-1'; }); await s.page.click('details[data-changes] summary'); await s.page.waitForSelector('.chg');
   assert.equal(await s.page.evaluate(() => window.hacked), undefined); assert.equal(await s.page.locator('img').count(), 0); await s.close();
 });
 test('empty and failing data have their own message', async () => {

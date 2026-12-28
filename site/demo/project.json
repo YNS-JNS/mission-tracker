@@ -244,7 +244,8 @@
        "ref": "6",
        "note": "pas encore fusionnée"
       }
-     ]
+     ],
+     "startedAt": "2026-01-12"
     },
     "annuler": {
      "title": "Annuler une réservation",
@@ -788,5 +789,65 @@
     ]
    }
   }
+ },
+ "changes": {
+  "features/RES-1": [
+   {
+    "at": "2026-01-14T17:00:00Z",
+    "kind": "changed",
+    "part": "avis",
+    "title": "Avis de disponibilité",
+    "fields": {
+     "status": {
+      "from": "en_cours",
+      "to": "a_valider"
+     },
+     "proofs": {
+      "from": null,
+      "to": [
+       {
+        "type": "pr",
+        "ref": "6",
+        "note": "pas encore fusionnée"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "at": "2026-01-13T16:30:00Z",
+    "kind": "changed",
+    "part": "file",
+    "title": "File d’attente",
+    "fields": {
+     "status": {
+      "from": "en_cours",
+      "to": "terminee"
+     },
+     "finishedAt": {
+      "from": null,
+      "to": "2026-01-13"
+     }
+    }
+   },
+   {
+    "at": "2026-01-12T09:00:00Z",
+    "kind": "changed",
+    "fields": {
+     "targetEnd": {
+      "from": "2026-01-20",
+      "to": "2026-01-22"
+     },
+     "summary": {
+      "from": "La file d’attente est en cours.",
+      "to": "La file d’attente est prête. Reste l’annulation."
+     }
+    }
+   },
+   {
+    "at": "2026-01-10T08:00:00Z",
+    "kind": "added"
+   }
+  ]
  }
 }

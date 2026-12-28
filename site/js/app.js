@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
-  const NAV = [['dash', 'Tableau de bord', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['list', 'Fonctionnalités', 'fonctionnalites'], ['lot', 'Lots', 'lots'], ['hist', 'Historique', 'historique'], ['doc', 'Comptes rendus', 'comptes-rendus']];
+  const NAV = [['dash', 'Tableau de bord', 'tableau'], ['week', 'Cette semaine', 'semaine'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Chronologie', 'gantt'], ['list', 'Backlog', 'fonctionnalites'], ['lot', 'Lots', 'lots'], ['hist', 'Activité', 'historique'], ['doc', 'Rapports', 'comptes-rendus']];
   const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques'], ['rules', 'Règles du projet', 'regles']];
   const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'];
   const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
@@ -20,16 +20,22 @@
     const r = route().page, open = P ? P.decisions.filter(d => d.open).length : 0, themeB = h`<button type="button" data-act="theme">${ic(light() ? 'moon' : 'sun')}${light() ? 'Thème sombre' : 'Thème clair'}</button>`;
     const regs = REG.map(x => link(x, r === x[2], x[2] === 'decisions' ? open : 0));
     $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div>${account()}${themeB}`);
-    $('morenav').innerHTML = out([NAV.slice(3).map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
-    const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
+    const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Chronologie', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
+    $('morenav').innerHTML = out([NAV.filter(x => !b.some(y => y[2] === x[2])).map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
     $('bottom').innerHTML = out([b.map(([i, l, p]) => h`<a href="#${p}"${p === r ? raw_(' aria-current="page"') : ''}>${ic(i, 21)}${l}</a>`), h`<button type="button" data-act="more"${inB ? '' : raw_(' aria-current="page"')}>${ic('menu', 21)}Plus</button>`]);
   }
+
+  // ---------- motion: short, only after something the reader did, never when live data arrives
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const move_ = (el, frames, duration) => { if (el && !calm.matches) el.animate(frames, { duration, easing: 'cubic-bezier(.2,.7,.3,1)' }); };
+  const settle = el => move_(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 170);
+  const LISTS = '#main .scroll,#main .kan,#main .gantt,#main .reg,#main .paper';
 
   // ---------- rendering
   function page() {
     const r = route();
     if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id); if (r.kind === 'l') return V.lot(P, r.id);
-    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
+    const views = { tableau: () => V.dashboard(P), semaine: () => V.week(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
     return (views[r.page] || views.tableau)();
   }
   function render(keep) {
@@ -37,7 +43,7 @@
     const main = $('main'), f = document.activeElement, id = keep && f && main.contains(f) && f.id, sel = id && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
     const key = f && main.contains(f) && f.dataset && f.dataset.set ? [f.dataset.set, f.dataset.value] : null, x = keep && $('gs') ? $('gs').scrollLeft : null;
     const openO = keep ? [...main.querySelectorAll('details.orig[open]')].map(d => [...main.querySelectorAll('details.orig')].indexOf(d)) : [];
-    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses missions sont enregistrées.') : problem === 'signin' ? V.signin(SOURCE.providers, who === 'failed') : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
+    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses Epics sont enregistrés.') : problem === 'signin' ? V.signin(SOURCE.providers, who === 'failed') : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
     S.wide = wide.matches; 
     main.innerHTML = out(page());
     openO.forEach(i => { const d = main.querySelectorAll('details.orig')[i]; if (d) d.open = true; });
@@ -61,7 +67,8 @@
     const r = route(); if (r.kind === 'mission') S.open.add(+r.id);
     if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; if (d && !V.within(P, S, 'decisions')(d)) S.regs.decisions = {}; }
     const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
-    render(list); document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    render(list); settle(list ? document.querySelector('.sticky') : $('main')); if (first) move_(document.querySelector('.score .mt-line'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], 600);
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
     if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
     else if (list || (r.kind === 'g' && !first)) scrollTo(0, y); else if (!first) { scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
     if (r.page === 'acces' && owner()) members();
@@ -93,11 +100,13 @@
     ...Object.fromEntries(['decisions', 'portes', 'tests', 'risques'].map(p => ['clear-' + p, () => { S.regs[p] = {}; render(true); }])),
     sort: el => { const [p, i] = el.dataset.value.split(':'), was = S.sort[p] || {}; S.sort[p] = was.col !== +i ? { col: +i } : was.down ? {} : { col: +i, down: true }; render(true); }, // up, down, then the usual order
     'clear-filters': () => { S.filters = {}; S.featTab = 'toutes'; render(true); },
-    'copy-link': () => copy(location.href, 'Lien copié.'), 'copy-report': () => copy(EXPORTS.text(P, V.report(P, S.report)), 'Compte rendu copié.'),
+    'copy-link': () => copy(location.href, 'Lien copié.'), 'copy-report': () => copy(EXPORTS.text(P, V.report(P, S.report)), 'Rapport copié.'),
     'pdf-report': () => save(() => EXPORTS.pdf('report', P, S), 'PDF'), 'pdf-roadmap': () => save(() => EXPORTS.pdf('roadmap', P, S), 'PDF'),
   };
+  let unfolding = null; // the panel that the reader is opening: the ones that a refresh opens again do not move
   document.addEventListener('click', e => {
-    const s = e.target.closest('[data-set]'); if (s) { e.preventDefault(); S[s.dataset.set] = s.dataset.value; render(true); return; }
+    const fold = e.target.closest('summary'); unfolding = fold && !fold.parentNode.open ? fold.parentNode : null;
+    const s = e.target.closest('[data-set]'); if (s) { e.preventDefault(); S[s.dataset.set] = s.dataset.value; render(true); document.querySelectorAll(LISTS).forEach(settle); return; }
     const a = e.target.closest('[data-act]'); if (a) { const k = a.dataset.act; if (k.startsWith('csv-')) save(() => EXPORTS.csv(k.slice(4), P, S), 'CSV'); else ACT[k](a); return; }
     if (e.target.matches('dialog')) e.target.close();
     const l = e.target.closest('a[href^="#"]'); if (l && l.getAttribute('href') === location.hash) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); const m = /^#mission-(\d+)$/.exec(location.hash); if (m) { S.open.add(+m[1]); render(true); } }
@@ -109,9 +118,15 @@
   });
   document.addEventListener('toggle', e => {
     const d = e.target; if (!(d instanceof HTMLDetailsElement)) return;
+    if (d === unfolding && d.open) { unfolding = null; [...d.children].slice(1).forEach(settle); }
     if (d.dataset.mis) { const m = +d.dataset.mis; d.open ? S.open.add(m) : S.open.delete(m); const b = document.querySelector('[data-act=fold]'); if (b) b.textContent = P.missions.every(x => S.open.has(x.order)) ? 'Tout replier' : 'Tout déplier'; }
     if (d.dataset.orig && d.open) showOriginal(d);
+    if (d.dataset.changes && d.open) showChanges(d);
   }, true);
+  async function showChanges(d) { // asked again each time: the item may have changed since
+    const box = d.querySelector('.orig-body');
+    try { const r = await SOURCE.changes(d.dataset.changes); box.innerHTML = out(V.changes(P, r)); box.classList.remove('muted'); } catch (e) { box.textContent = 'Les modifications ne se chargent pas. Refermez puis rouvrez pour réessayer.'; }
+  }
   async function showOriginal(d) { // the copy of the sheet is read only when someone opens a row
     const k = (P.meta.finalCopy ? 'final-' : '') + d.dataset.orig, box = d.querySelector('.orig-body');
     try { if (!originals[k]) originals[k] = await SOURCE.original(k); const r = V.originalRow(originals[k], d.dataset.id, d.dataset.row); box.innerHTML = r ? out(r) : 'Cette ligne n’est pas dans la copie du classeur.'; box.classList.toggle('muted', !r); } catch (e) { box.textContent = 'La ligne ne se charge pas. Refermez puis rouvrez pour réessayer.'; }
@@ -123,7 +138,7 @@
   function find() {
     const q = $('q').value.trim(), found = q ? search(P, q) : [], g = new Map(); found.forEach(x => { g.has(x.kind) || g.set(x.kind, []); g.get(x.kind).push(x); });
     hits = []; pick = 0;
-    $('hits').innerHTML = out(!q ? h`<p class="muted" style="padding:14px">Cherchez dans les missions, les tâches, les décisions, les portes, les tests, les risques et l’historique.</p>` : !found.length ? h`<p class="muted" style="padding:14px">Aucun résultat pour « ${q} ». Essayez un autre mot ou un identifiant.</p>` : [...g].map(([k, l]) => h`<h3>${k}${l.length > GROUP ? `, ${GROUP} premiers sur ${l.length}` : ''}</h3>${l.slice(0, GROUP).map(x => { hits.push(x); return h`<a href="${x.href}" role="option" id="hit-${hits.length - 1}" aria-selected="${String(hits.length === 1)}">${ic(x.icon)}<span class="grow"><span class="mt-title" style="display:block">${x.title}</span><span class="mt-meta">${x.sub}</span></span>${x.state ? status(x.state) : ''}</a>`; })}`));
+    $('hits').innerHTML = out(!q ? h`<p class="muted" style="padding:14px">Cherchez dans les Epics, les Stories, les sous-tâches, les décisions, les portes, les tests, les risques et l’activité.</p>` : !found.length ? h`<p class="muted" style="padding:14px">Aucun résultat pour « ${q} ». Essayez un autre mot ou un identifiant.</p>` : [...g].map(([k, l]) => h`<h3>${k}${l.length > GROUP ? `, ${GROUP} premiers sur ${l.length}` : ''}</h3>${l.slice(0, GROUP).map(x => { hits.push(x); return h`<a href="${x.href}" role="option" id="hit-${hits.length - 1}" aria-selected="${String(hits.length === 1)}">${ic(x.icon)}<span class="grow"><span class="mt-title" style="display:block">${x.title}</span><span class="mt-meta">${x.sub}</span></span>${x.state ? status(x.state) : ''}</a>`; })}`));
     $('q').setAttribute('aria-activedescendant', hits.length ? 'hit-0' : ''); $('hits').scrollTop = 0;
   }
   const move = d => { if (!hits.length) return; $('hit-' + pick).setAttribute('aria-selected', 'false'); pick = (pick + d + hits.length) % hits.length; const el = $('hit-' + pick); el.setAttribute('aria-selected', 'true'); el.scrollIntoView({ block: 'nearest' }); $('q').setAttribute('aria-activedescendant', 'hit-' + pick); };

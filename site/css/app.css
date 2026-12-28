@@ -104,7 +104,6 @@ dialog{border:1px solid var(--control);border-radius:12px;background:var(--surfa
  .paper{padding:20px 18px}.filters select{flex:1 1 140px;max-width:none}.keys{display:none}.hide-s{display:none}
 }
 @media(pointer:coarse){.searchbtn,.filters select,.filters input,.mt-nav button,.mt-segmented button{min-height:44px}.mt-tabs a{padding-top:10px}.filters input,.filters select{font-size:16px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .nw{white-space:nowrap}.gw.m{top:34px}
 .paper .mt-line{padding:0}.paper .mt-line li{margin:0}.risks th:first-child{width:46%}.risks td:last-child{width:70px}
 @media(max-width:999px){.dec:not(.one) .dr[aria-current]{background:none}}
@@ -124,3 +123,14 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .crit{display:inline-flex;align-items:center;gap:6px;color:var(--status-blocked);vertical-align:-2px;margin-left:6px}.legend .crit{margin-left:0;color:var(--ink-muted)}.legend .crit .ic{color:var(--status-blocked)}.gn .crit{flex:none;margin-left:auto}
 .spreads{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;align-items:start}.spreads .split{margin:0 0 12px}
 .spread{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:7px 12px;margin:0;padding-bottom:12px}.spread dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+/* Journal des modifications */
+.chg{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;padding:11px 0;border-top:1px solid var(--hairline);color:var(--ink)}.chg .kv{margin-top:2px}.chg:first-child{border:0}
+.side-panel .chg{grid-template-columns:minmax(0,1fr)}
+@media(max-width:760px){.chg{grid-template-columns:minmax(0,1fr)}.misj{padding-left:12px!important}}
+/* Micro-animations : courtes, jamais sur une mise à jour en direct (voir « motion » dans app.js) */
+.mt-button,.mt-nav a,.mt-nav button,.mt-segmented button,.mt-tabs a,.searchbtn,.iconbtn,.card,.gate,.proofs a,.dr,.mis,.mis summary,.gn a,.matrix a,.pick button,#bottom>*,.th{transition:background-color .14s,border-color .14s,color .14s,opacity .14s,transform .14s}
+.card:hover,.gate:hover{transform:translateY(-1px)}.mt-button:active,.iconbtn:active,.mt-segmented button:active,#bottom>:active{transform:scale(.97)}
+dialog[open]{animation:rise .16s cubic-bezier(.2,.7,.3,1)}dialog[open]::backdrop{animation:fade .16s}#toast{animation:fade .16s}
+.skel i{animation:wait 1.4s ease-in-out infinite alternate}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}@keyframes fade{from{opacity:0}}@keyframes wait{to{opacity:.45}}
+@media(prefers-reduced-motion:reduce){*,::backdrop{transition:none!important;animation:none!important}.card:hover,.gate:hover,.mt-button:active,.iconbtn:active{transform:none}}

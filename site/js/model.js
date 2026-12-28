@@ -2,15 +2,15 @@
 (function (root) {
   'use strict';
   const STATUS = {
-    a_faire: ['À faire', 'todo', 0], prete: ['Prête', 'todo', 1], en_cours: ['En cours', 'doing', 2], a_valider: ['À valider', 'review', 3], terminee: ['Terminée', 'done', 4],
-    bloquee: ['Bloquée', 'blocked', 5],
+    a_faire: ['À faire', 'todo', 0], prete: ['Sélectionné', 'todo', 1], en_cours: ['En cours', 'doing', 2], a_valider: ['En revue', 'review', 3], terminee: ['Terminé', 'done', 4],
+    bloquee: ['Bloqué', 'blocked', 5],
     decidee: ['Décidée', 'done', 4], a_decider: ['À décider', 'review', 0], non_arbitree: ['Non arbitrée', 'review', 0], a_realiser: ['À réaliser', 'review', 0], realisee: ['Réalisée', 'done', 4], peut_attendre: ['Peut attendre', 'todo', 0],
     a_remplir: ['À remplir', 'todo', 0], remplie: ['Remplie', 'done', 4], franchie: ['Franchie', 'done', 4],
     specifie: ['Spécifié', 'todo', 0], implemente: ['Implémenté', 'doing', 2], execute: ['Exécuté', 'review', 3], reussi: ['Réussi', 'done', 4], echoue: ['Échoué', 'blocked', 5],
     ouvert: ['Ouvert', 'todo', 0], surveille: ['Surveillé', 'review', 1], survenu: ['Survenu', 'blocked', 5], ferme: ['Fermé', 'done', 4],
   };
   const KINDS = { terminee: 'Réalisation', validee: 'Validation', decision: 'Décision', demarree: 'Démarrage', bloquee: 'Blocage', debloquee: 'Déblocage' };
-  const PRIORITY = { haute: 'Haute', normale: 'Normale' };
+  const PRIORITY = { haute: 'Haute', normale: 'Moyenne' };
   const pad = n => String(n).padStart(2, '0');
   const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const isDay = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
@@ -112,16 +112,16 @@
     const signal = (it, text) => { (it.signals = it.signals || []).push(text); signals.push({ item: it, text }); };
     const hasProof = it => (it.proofs || []).length > 0;
     for (const f of features) {
-      if (f.done && !f.finishedAt) signal(f, 'Terminée sans date');
-      if (f.done && !hasProof(f) && !(f.tasks.length && f.tasks.every(hasProof))) signal(f, 'Terminée sans preuve');
-      if (f.done && f.tasks.some(t => !t.done)) signal(f, 'Terminée avec une tâche non terminée');
-      if (f.blocked && !f.blocked.reason) signal(f, 'Bloquée sans motif');
+      if (f.done && !f.finishedAt) signal(f, 'Terminé sans date');
+      if (f.done && !hasProof(f) && !(f.tasks.length && f.tasks.every(hasProof))) signal(f, 'Terminé sans preuve');
+      if (f.done && f.tasks.some(t => !t.done)) signal(f, 'Terminé avec une sous-tâche non terminée');
+      if (f.blocked && !f.blocked.reason) signal(f, 'Bloqué sans motif');
       if (!STATUS[f.status]) signal(f, 'Statut inconnu');
-      if (!f.missionRef) signal(f, 'Mission inconnue');
+      if (!f.missionRef) signal(f, 'Epic inconnu');
       for (const t of f.tasks) {
-        if (t.done && !t.finishedAt) signal(t, 'Terminée sans date');
-        if (t.done && !hasProof(t)) signal(t, 'Terminée sans preuve');
-        if (t.blocked && !t.blocked.reason) signal(t, 'Bloquée sans motif');
+        if (t.done && !t.finishedAt) signal(t, 'Terminé sans date');
+        if (t.done && !hasProof(t)) signal(t, 'Terminé sans preuve');
+        if (t.blocked && !t.blocked.reason) signal(t, 'Bloqué sans motif');
       }
     }
 
@@ -136,13 +136,54 @@
 
     lots.forEach(l => { if (!index[l.id]) put(l.id, 'lot', l.title ? `Lot ${l.id} : ${l.title}` : 'Lot ' + l.id, '#l-' + l.id, { item: l }); }); // an item always comes before a lot of the same name
 
+    // departures: what each open item still waits for, and whether its dates agree with what it depends on
+    const DECIDED = ['decidee', 'realisee'], started = x => x.status === 'en_cours' || x.status === 'a_valider';
+    /** Is this dependency met for x? null when it cannot hold anything: unknown id, or a risk. A lot never waits for x itself. */
+    const met = (id, x) => { const t = index[id], it = t && t.item; if (!t || t.kind === 'risk') return null; return t.kind === 'lot' ? it.total > 0 && it.work.every(w => w.done || w === x) : t.kind === 'gate' ? it.state === 'franchie' : t.kind === 'decision' ? DECIDED.includes(it.status) : t.kind === 'test' ? it.status === 'reussi' : it.done; };
+    const endOf = t => [t.item.targetEnd, t.item.dueDate, t.item.targetDate, t.item.plannedEnd].find(isDay) || '';
+    const depart = (x, inherited) => {
+      const own = (x.deps || []).filter(id => met(id, x) !== null), by = (x.isBlocked && x.blocked.by || []).filter(id => met(id, x) !== null), from = own.length ? { known: true, waits: own.filter(id => !met(id, x)) } : inherited;
+      x.waits = [...new Set([...from.waits, ...by.filter(id => !met(id, x))])];
+      x.known = from.known || by.length > 0;
+      x.unlocked = x.isBlocked && by.length > 0 && !x.waits.length; // every named cause is gone, the block is still written
+      x.flow = x.done ? '' : started(x) && !x.isBlocked ? 'en_cours' : x.isBlocked || x.waits.length ? 'attend' : x.known ? 'possible' : 'a_preciser';
+      const day = x.targetStart || x.targetEnd; x.clashes = [];
+      if (x.done) return;
+      if (isDay(x.targetStart) && isDay(x.targetEnd) && x.targetStart > x.targetEnd) x.clashes.push({ kind: 'order' });
+      for (const id of x.waits) { const end = endOf(index[id]); if (isDay(day) && end > day) x.clashes.push({ kind: 'dep', id, day: end }); }
+    };
+    for (const f of features) {
+      const m = f.missionRef || {}, held = m.isBlocked ? (m.blocked.by || []) : [], before = [...(m.deps || []), ...held].filter(id => met(id, f) !== null);
+      depart(f, { known: before.length > 0, waits: before.filter(id => !met(id, f)) });
+      if (m.isBlocked && !started(f) && !f.done && !f.waits.length) f.flow = 'attend'; // the mission is blocked, even when nothing says by what
+      if (!f.done && isDay(f.targetEnd) && isDay(m.targetEnd) && f.targetEnd > m.targetEnd) f.clashes.push({ kind: 'mission', day: m.targetEnd });
+      // a task that names its own dependencies follows them; only a block, or what the feature itself waits for, holds it anyway
+      const firm = f.isBlocked || (m.isBlocked && !started(f)) || (f.deps || []).some(id => met(id, f) === false);
+      for (const t of f.tasks) { depart(t, { known: started(f) || f.known, waits: started(f) ? [] : f.waits }); if (firm && !started(f) && t.flow === 'possible') { t.flow = 'attend'; t.waits = f.waits; } }
+    }
+    // how many open items wait for this one, by its name or because it is all that is left of a lot
+    const works = features.flatMap(f => [f, ...f.tasks]), openWorks = works.filter(x => !x.done);
+    for (const x of openWorks) x.awaited = openWorks.filter(w => w !== x && w.waits.some(id => { const t = index[id]; return t.item === x || (t.kind === 'lot' && t.item.work.every(y => y.done || y === x)); })).length;
+
+    // this week: today and the six days after it
+    const last = addDays(today, 6), dated = [];
+    const put_ = (day, t, title, sub, href, st) => { if (isDay(day) && day <= last) dated.push({ day, type: t, title, sub, href, state: st, late: day < today }); };
+    for (const x of openWorks) put_(x.targetEnd, x.feature ? 'Sous-tâche' : 'Story', x.title, x.feature ? x.feature.title : '', '#f-' + (x.feature || x).id, x.state);
+    for (const m of missions) if (!m.done) put_(m.targetEnd, 'Epic', m.title, `${m.doneCount} sur ${m.total}`, '#mission-' + m.order, m.state);
+    for (const d of decisions) if (d.open) put_(d.dueDate, d.isDecision ? 'Décision' : 'Action', d.actionTitle || d.title, d.id, '#d-' + d.id, d.status);
+    for (const g of gates) for (const day of new Set(g.conditions.filter(c => !MET.includes(c.status)).map(c => c.targetDate))) { const n = g.conditions.filter(c => !MET.includes(c.status) && c.targetDate === day).length; put_(day, 'Porte', g.title, `${g.id}, ${n} ${n > 1 ? 'conditions' : 'condition'} à remplir`, '#g-' + g.id, g.state); }
+    for (const m of meta.milestones || []) if (!m.done) put_(m.date, 'Objectif', m.label, '', '#gantt', '');
+    dated.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const week = { from: today, to: last, late: dated.filter(x => x.late), due: dated.filter(x => !x.late), doing: openWorks.filter(x => x.flow === 'en_cours'),
+      possible: openWorks.filter(x => x.flow === 'possible').sort((a, b) => b.awaited - a.awaited || (b.priority === 'haute') - (a.priority === 'haute')), check: openWorks.filter(x => x.unlocked || x.clashes.length) };
+
     // reverse links
     const usedBy = {}; const use = (from, to) => { (usedBy[to] = usedBy[to] || []).includes(from) || usedBy[to].push(from); };
     for (const f of features) for (const it of [f, ...f.tasks]) { (it.deps || []).forEach(x => use(it.id, x)); (it.testIds || []).forEach(x => use(it.id, x)); ((it.blocked || {}).by || []).forEach(x => use(it.id, x)); }
     for (const d of decisions) (d.unlockIds || []).forEach(x => use(d.id, x));
     for (const r of risks) (r.links || []).forEach(x => use(r.id, x));
 
-    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), signals, index, usedBy, updatedAt };
+    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, signals, index, usedBy, updatedAt };
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
@@ -151,19 +192,19 @@
     const words = fold(q).split(/\s+/).filter(Boolean); if (!words.length) return [];
     if (!P.docs) {
       const doc = (kind, icon, id, title, sub, href, state, ...more) => ({ kind, icon, title, sub, href, state, id: fold(id), t: fold(title), all: fold([id, title, sub, ...more].join(' ')) });
-      const M = f => (f.missionRef ? `Mission ${f.missionRef.order}` : '');
+      const M = f => (f.missionRef ? `Epic ${f.missionRef.order}` : '');
       const body = f => [f.description, f.summary, f.notes, f.lot, f.sourceId, f.originalTitle, f.acceptance, f.references, (f.proofs || []).map(p => `${p.type} ${p.ref} ${p.note || ''}`).join(' ')].join(' ');
       P.docs = [
-        ...P.missions.map(m => doc('Missions et fonctionnalités', 'road', 'mission ' + m.order, m.title, `Mission ${m.order}`, '#mission-' + m.order, m.state, m.objective, m.short)),
-        ...P.features.flatMap(f => [doc('Missions et fonctionnalités', 'list', f.id, f.title, [M(f), f.sourceId].filter(Boolean).join(', '), '#f-' + f.id, f.state, body(f)),
-          ...f.tasks.map(t => doc('Tâches', 'list', t.id, t.title, [f.title, t.sourceId].filter(Boolean).join(', '), '#f-' + f.id, t.state, body(t)))]),
+        ...P.missions.map(m => doc('Epics et Stories', 'road', 'epic ' + m.order, m.title, `Epic ${m.order}`, '#mission-' + m.order, m.state, m.objective, m.short, 'mission')),
+        ...P.features.flatMap(f => [doc('Epics et Stories', 'list', f.id, f.title, [M(f), f.sourceId].filter(Boolean).join(', '), '#f-' + f.id, f.state, body(f)),
+          ...f.tasks.map(t => doc('Sous-tâches', 'list', t.id, t.title, [f.title, t.sourceId].filter(Boolean).join(', '), '#f-' + f.id, t.state, body(t)))]),
         ...P.decisions.map(d => doc('Décisions et actions', 'dec', d.id, d.actionTitle || d.title, d.id, '#d-' + d.id, d.status, d.title, d.notes, d.actionDescription, d.actionNotes, d.lots, d.unlocks)),
         ...P.gates.flatMap(g => [doc('Portes', 'gate', g.id, `${g.id} : ${g.title}`, `${g.filled} sur ${g.total} remplies`, '#g-' + g.id, g.state, 'porte'), ...g.conditions.map(c => doc('Portes', 'gate', c.id, c.title, `Condition de ${g.id}`, '#g-' + g.id, c.status, c.expectedProof, c.notes))]),
         ...P.tests.map(t => doc('Tests', 'test', t.id, t.title, `${t.id}, ${t.level}`, '#t-' + t.id, t.status, t.criteria, t.proof, t.notes, t.lots)),
         ...P.risks.map(r => doc('Risques', 'risk', r.id, r.title, `${r.id}, niveau ${r.level}`, '#r-' + r.id, '', r.mitigation, r.notes)),
-        ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminées`, '#l-' + l.id, '', l.notes)),
+        ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminés`, '#l-' + l.id, '', l.notes)),
         ...P.rules.map(r => doc('Règles du projet', 'rules', r.id, r.title, 'Règle', '#regles', '', r.text)),
-        ...P.history.map(h => doc('Historique', 'hist', '', h.text, KINDS[h.kind] || '', h.item && P.index[h.item] ? '#f-' + h.item : '#historique', '', h.at)),
+        ...P.history.map(h => doc('Activité', 'hist', '', h.text, KINDS[h.kind] || '', h.item && P.index[h.item] ? '#f-' + h.item : '#historique', '', h.at)),
       ];
     }
     const whole = words.join(' ');

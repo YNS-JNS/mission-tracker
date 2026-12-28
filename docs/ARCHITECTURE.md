@@ -16,7 +16,7 @@ The app knows only this interface, in `site/js/source.js`:
 | --- | --- |
 | `SOURCE.subscribe(onData, onError)` | Calls `onData` with the whole project, now and after each change. Returns a function that stops it |
 | `SOURCE.original(name)` | A promise of one archived sheet, read only when someone opens an original row |
-
+| `SOURCE.changes(target)` | A promise of `{ changes, more }`, what changed on one item, read only when someone asks for it |
 | `SOURCE.account`, `signIn`, `signOut`, `access` | Who is signed in, and the access list for the owner |
 
 `onError` receives `{ code: 'signin' }` when the visitor must sign in, `{ code: 'denied' }` when their address is not authorised.
@@ -32,6 +32,7 @@ One PostgreSQL on Supabase, described by `supabase/migrations/`.
 | `public.documents` | The project, one row per document. Authorised people read it, nobody writes it from the site |
 | `private.members` | Access list: one owner, and readers |
 | `private.changes` | Every change, old and new value |
+| `item_changes` | The last 100 changes of one item, for authorised people. It never says who wrote, and refuses the access list, the originals and the history |
 | `access_me`, `access_list`, `access_add`, `access_remove` | The functions the site can call |
 | `private.pilots` | The application allowed to update the project. Empty: nothing can write |
 | `pilot_write`, `pilot_me` | The only way to write, open to that application only |
@@ -50,7 +51,7 @@ One assistant, approved by the owner, updates the project over the Model Context
 
 - **Sign-in.** The assistant is an OAuth client of Supabase. The owner signs in with GitHub and accepts it on `site/autoriser.html`. Supabase writes the client's id in the token.
 - **Server.** `supabase/functions/pilot/server.js` offers five tools: `read_project`, `list_items`, `read_items`, `try_update`, `update_project`. It passes the caller's token to the database and holds no key.
-- **Rules.** `public.pilot_write` checks that the caller is the owner through an approved client, then each field and value, the version that was read, and that the project has no new gap: a finished item without a date or a proof, an unknown id, a finished mission with open features. The change and its line of history are written together, or not at all.
+- **Rules.** `public.pilot_write` checks that the caller is the owner through an approved client, then each field and value, the version that was read, and that the project has no new gap: a finished item without a date or a proof, a started item without its start date, an unknown id, a finished mission with open features. The change and its line of history are written together, or not at all.
 - **Out of reach.** No delete, no change to history, to original sheets, to the size of a mission once it exists, or to the access list. A milestone can be moved, not removed. A gate opens only with every condition met, dated, and a line of history. Those stay with the database administrator.
 
 ## Choices
@@ -58,4 +59,5 @@ One assistant, approved by the owner, updates the project over the Model Context
 - **One project.** No project list, on purpose.
 - **Read only site.** Updates arrive in the database, never through the page. The access list is the one exception, for the owner.
 - **Everything is computed in the page.** Progress and mission states are never stored, so they cannot disagree with the features.
+- **Little motion.** Under 200 ms, opacity and transform only, and only after something the reader did: a page, a tab, a panel, a dialog. Live data never moves the page. One longer effect, 600 ms, draws the line of missions when the site opens. Everything stops when the system asks for reduced motion.
 - **Hash addresses** (`#gantt`, `#f-RES-1`), because GitHub Pages serves only real files.

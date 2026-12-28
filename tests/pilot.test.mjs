@@ -99,6 +99,38 @@ test('finished means finished: date, proof, tasks, and nothing blocked', async (
   await refused(write([await reg('registers/gates/items/G1/conditions/G1-1', { status: 'remplie', actualDate: null })], event('Condition remplie', { kind: 'validee' })), /needs its date/);
   await refused(write([await reg('registers/tests/items/T-04', { status: 'reussi', executedAt: DAY })], event('Test réussi', { kind: 'validee' })), /its proof/);
 });
+test('reopening something finished needs a reason, which stays with the former date', async () => {
+  await db.exec("update public.documents set data = data - 'finishedAt' where collection = 'missions' and id in ('m01', 'm02')"); const before = (await doc('features/CPT-2')).data, back = (set, more) => change('features/CPT-2', { status: 'en_cours', ...set }, more);
+  for (const more of [{}, ...['', ' ', 5, 'a\nb', 'x'.repeat(601)].map(reason => ({ reason }))]) await refused(write([await back({}, more)]), /reason is needed/, 'PT422');
+  await refused(write([await change('features/RES-2', { notes: 'x' }, { reason: 'x' })]), /only for reopening/); await refused(write([await change('features/CPT-2', { reopened: [] })]), /reopened cannot be written/); await refused(write([await back({ finishedAt: DAY }, { reason: 'x' })]), /not finished/);
+  await write([await back({}, { reason: 'Le rappel part trop tard' })]); const now = (await doc('features/CPT-2')).data; assert.equal('finishedAt' in now, false); assert.deepEqual(now.reopened, [{ at: DAY, reason: 'Le rappel part trop tard', finishedAt: before.finishedAt }]); assert.deepEqual(now.proofs, before.proofs);
+  await write([await change('features/CPT-2', { status: 'terminee', finishedAt: DAY })], event('Rappels corrigés', { mission: 'm02', item: 'CPT-2' })); await write([await back({}, { reason: 'Encore' })]); assert.deepEqual((await doc('features/CPT-2')).data.reopened.map(r => r.reason), ['Le rappel part trop tard', 'Encore']);
+  const v = await version('features/CAT-2'), op = (target, status, reason) => ({ do: 'change', target, version: v, set: { status }, reason }), task = op('features/CAT-2/tasks/index', 'a_faire', 'Index incomplet');
+  await refused(write([task]), /finished, but this task is not: index/); await write([task, op('features/CAT-2', 'en_cours', 'Index à refaire')]); const f = (await doc('features/CAT-2')).data; assert.equal(f.tasks.index.reopened[0].reason, 'Index incomplet'); assert.equal(f.reopened[0].reason, 'Index à refaire');
+});
+test('a mission stays finished only with all its features', async () => refused(write([await change('features/CPT-2', { status: 'en_cours' }, { reason: 'x' })]), /this feature is not: CPT-2/));
+test('work that starts needs its start date, without blocking what already lacks it', async () => {
+  for (const status of ['en_cours', 'a_valider']) await refused(write([await change('features/RES-2', { status })]), /needs its start date/, 'PT422'); await refused(write([await change('features/RES-2', { status: 'en_cours', startedAt: LATER })]), /not valid/);
+  await write([await change('features/RES-2', { status: 'en_cours', startedAt: DAY })]); await refused(write([await change('features/RES-2', { startedAt: null })]), /needs its start date/); await refused(write([{ do: 'add', target: 'features/BOR-1/tasks/ecran', set: { title: 'Écran', status: 'en_cours' } }]), /needs its start date/);
+  await db.exec("update public.documents set data = data || '{\"status\": \"en_cours\"}' where collection = 'features' and id = 'RES-3'"); await write([await change('features/RES-3', { notes: 'Ancienne' })]); await write([await change('features/RES-3', { status: 'a_valider' })]); await write([await change('features/RES-3', { status: 'terminee', finishedAt: DAY }, { proofs: PROOF })], event('Retrait livré', { item: 'RES-3' }));
+});
+test('the record of an item: what changed, with its reason, and never who', async () => {
+  const read = (target, who = ['reader']) => as(who, 'select public.item_changes($1) r', [target]).then(r => r[0].r); assert.deepEqual(await read('features/RES-2'), { changes: [], more: false });
+  await write([await change('features/RES-2', { notes: 'Une' })]); await write([await change('features/RES-2', { notes: null, status: 'en_cours', startedAt: DAY })]); await write([{ do: 'add', target: 'features/RES-2/tasks/ecran', set: { title: 'Écran', status: 'a_faire' } }]); await write([await inside('features/RES-2/tasks/ecran', { notes: 'x' })]);
+  const { changes } = await read('features/RES-2'); assert.deepEqual(changes.map(c => [c.kind, c.part ?? '', Object.keys(c.fields || {}).sort().join()]), [['changed', 'ecran', 'notes'], ['added', 'ecran', ''], ['changed', '', 'notes,startedAt,status'], ['changed', '', 'notes']]);
+  assert.deepEqual(changes[3].fields, { notes: { from: null, to: 'Une' } }); assert.deepEqual(changes[2].fields.notes, { from: 'Une', to: null }); assert.equal(changes[0].title, 'Écran');
+  await write([await inside('registers/decisions/items/DEC-2', { notes: 'Vu' })]); assert.equal((await read('registers/decisions/items/DEC-2')).changes.length, 1); assert.deepEqual((await read('registers/decisions/items/DEC-3')).changes, [], 'its neighbours did not change');
+  await write([await inside('registers/gates/items/G1/conditions/G1-1', { status: 'en_cours' })]); assert.equal((await read('registers/gates/items/G1')).changes[0].part, 'G1-1'); await write([{ do: 'add', target: 'missions/m06', set: { title: 'Suite', size: 1 } }]); assert.equal((await read('missions/m06')).changes[0].kind, 'added');
+  assert.doesNotMatch(JSON.stringify([await read('features/RES-2'), await read('registers/gates/items/G1')]), /@|"who"|postgres|pilot/);
+});
+test('the record is closed to everyone who does not read the project, and to the access list', async () => {
+  for (const who of [['stranger'], ['owner', OTHER], ['reader', TOOL]]) await refused(as(who, "select public.item_changes('features/RES-2')"), /not authorised/, '42501');
+  for (const role of ['anon', 'service_role']) { await db.exec(`savepoint s; set local role ${role}`); await refused(db.query("select public.item_changes('features/RES-2')"), /permission denied/); await db.exec('rollback to savepoint s; reset role'); }
+  for (const target of ['reader@example.com', 'originals/roadmap', 'history/h-1', 'meta/state', 'features/RES-1/tasks/avis', 'registers/decisions', 'registers/autre/items/x', 'features/%', "features/x' or 1=1", '', null]) await refused(as(['owner'], 'select public.item_changes($1)', [target]), /no record of changes/, 'PT422');
+});
+test('a long record is cut to the last hundred changes', async () => {
+  await db.exec("do $$ begin for i in 1..105 loop update public.documents set data = data || jsonb_build_object('notes', i::text) where collection = 'features' and id = 'RES-2'; end loop; end $$"); const r = (await as(['reader'], "select public.item_changes('features/RES-2') r"))[0].r; assert.equal(r.changes.length, 100); assert.equal(r.more, true); assert.equal(r.changes[0].fields.notes.to, '105');
+});
 test('adding a feature, a task or a risk', async () => {
   const v = await version('features/BOR-1');
   await write([{ do: 'add', target: 'features/OUV-2', set: { title: 'Rappels', status: 'a_faire', mission: 'm05', deps: ['OUV-1'] } }, { do: 'add', target: 'features/BOR-1/tasks/ecran', version: v, set: { title: 'Écran', status: 'a_faire' } },

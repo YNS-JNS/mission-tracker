@@ -34,9 +34,13 @@ test('an address that is not authorised is told so, and sees nothing', async () 
 test('a change in the database shows without reloading', async () => {
   const s = await open('reader', 'f-RES-1'); await s.page.waitForSelector('h1'); await s.page.waitForTimeout(300);
   await online.db.exec("update public.documents set data = jsonb_set(data, '{title}', '\"Titre changé en direct\"') where collection = 'features' and id = 'RES-1'"); s.page.change();
-  await s.page.waitForSelector('h1:has-text("Titre changé en direct")'); await s.close();
+  await s.page.waitForSelector('h1:has-text("Titre changé en direct")'); assert.equal(await s.page.evaluate(() => document.getAnimations().length), 0, 'the page does not move'); await s.close();
 });
 test('an original row is read from the database', async () => { const s = await open('reader', 'd-DEC-2'); await s.page.locator('details.orig summary').first().click(); await s.page.waitForFunction(() => /Deux modèles/.test(document.querySelector('.orig-body').innerText)); await s.close(); });
+test('the journal of an item is read from the database, and shows no person', async () => {
+  await online.db.exec("update public.documents set data = data || '{\"notes\": \"Vue en direct\"}' where collection = 'features' and id = 'RES-3'");
+  const s = await open('reader', 'f-RES-3'); assert.ok(!s.page.calls.some(c => c.includes('item_changes')), 'only when asked'); await s.page.click('details[data-changes] summary'); await s.page.waitForSelector('.chg:has-text("Vue en direct")'); assert.doesNotMatch(await s.page.locator('details[data-changes]').innerText(), /@|postgres|pilot/); assert.deepEqual(s.problems, []); await s.close();
+});
 test('the owner adds and removes an access, and the removed person loses the page', async () => {
   const s = await open('owner', 'acces'); await s.page.waitForSelector('td:has-text("Propriétaire")'); const has = a => s.page.locator('tr', { hasText: a }).count();
   await s.page.fill('#address', 'Stranger@example.com'); await s.page.click('#invite button'); await s.page.waitForSelector('tr:has-text("stranger@example.com")'); assert.equal(await s.page.inputValue('#address'), '');

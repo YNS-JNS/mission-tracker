@@ -1,6 +1,7 @@
 // Mission Tracker, data source. The rest of the app only knows this interface:
 //   SOURCE.subscribe(onData, onError) -> stop()   onData receives { missions, features, history, registers, meta }, again after each change
 //   SOURCE.original(name) -> Promise              one archived sheet, read only when someone opens an original row
+//   SOURCE.changes(target) -> Promise             { changes, more }, what changed on one item, read only when someone asks for it
 //   SOURCE.account                                null, or { email, owner } once someone authorised is signed in
 //   SOURCE.providers, signIn(provider), signOut() sign-in choices, empty with the sample
 //   SOURCE.access.list() / add(email) / remove(email)   the access list, answered by the database to the owner only
@@ -22,6 +23,7 @@
       account: null, providers: [],
       subscribe(onData, onError) { let on = true; load().then(d => on && onData(d), e => on && onError(e)); return () => { on = false; }; },
       original: name => load().then(d => { if (!d.originals[name]) throw new Error('unknown sheet'); return d.originals[name]; }),
+      changes: target => load().then(d => ({ changes: (d.changes || {})[target] || [], more: false })),
     };
   }
 
@@ -70,6 +72,7 @@
         return () => { on = false; clearTimeout(wait); clearInterval(every); document.removeEventListener('visibilitychange', seen); removeEventListener('online', seen); if (channel) c.removeChannel(channel); };
       },
       original: async name => { const r = answer(await (await ready()).from('documents').select('data').eq('collection', 'originals').eq('id', name).maybeSingle()); if (!r) throw new Error('unknown sheet'); return r.data; },
+      changes: async target => answer(await (await ready()).rpc('item_changes', { target })),
       async signIn(provider) {
         try { sessionStorage.setItem(RETURN, location.hash); } catch (e) { /* private browsing: back to the first page */ }
         answer(await (await ready()).auth.signInWithOAuth({ provider, options: { redirectTo: HERE, queryParams: provider === 'google' ? { prompt: 'select_account' } : {} } }));

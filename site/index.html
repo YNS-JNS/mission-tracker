@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mission Tracker</title>
-<meta name="description" content="Suivi d’un seul projet, en consultation : avancement, roadmap, Gantt, registres et comptes rendus.">
+<meta name="description" content="Suivi d’un seul projet, en consultation : avancement, roadmap, chronologie, backlog, registres et rapports.">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://hewdxmckgjlbwqbjumnq.supabase.co wss://hewdxmckgjlbwqbjumnq.supabase.co; base-uri 'none'; form-action 'none'">
@@ -24,7 +24,7 @@
   </div>
   <nav id="bottom" aria-label="Navigation"></nav>
 </div>
-<dialog id="search" aria-label="Rechercher dans le projet"><div class="q"><span id="qic"></span><label class="sr" for="q">Rechercher</label><input id="q" type="search" placeholder="Une fonctionnalité, une décision, un risque…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="hits"><button class="iconbtn" type="button" data-act="close" aria-label="Fermer"></button></div><div id="hits" role="listbox" aria-label="Résultats"></div><div class="keys"><span>Flèches pour choisir</span><span>Entrée pour ouvrir</span><span>Échap pour fermer</span></div></dialog>
+<dialog id="search" aria-label="Rechercher dans le projet"><div class="q"><span id="qic"></span><label class="sr" for="q">Rechercher</label><input id="q" type="search" placeholder="Une Story, une décision, un risque…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="hits"><button class="iconbtn" type="button" data-act="close" aria-label="Fermer"></button></div><div id="hits" role="listbox" aria-label="Résultats"></div><div class="keys"><span>Flèches pour choisir</span><span>Entrée pour ouvrir</span><span>Échap pour fermer</span></div></dialog>
 <dialog id="more" aria-label="Autres pages"><div class="mt-nav" id="morenav"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="js/icons.js"></script>

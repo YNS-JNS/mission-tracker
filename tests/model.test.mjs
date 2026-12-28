@@ -52,7 +52,36 @@ test('risk level is probability times impact', () => assert.deepEqual(P.risks.ma
 test('the sample raises no warning', () => assert.deepEqual(P.signals.map(s => s.text), []));
 test('finished without date, proof or finished tasks is reported', () => {
   const r = copy(); r.features['RES-1'].status = 'terminee'; const got = M.build(r, TODAY).signals.map(s => s.text);
-  for (const s of ['Terminée sans date', 'Terminée sans preuve', 'Terminée avec une tâche non terminée']) assert.ok(got.includes(s), s);
+  for (const s of ['Terminé sans date', 'Terminé sans preuve', 'Terminé avec une sous-tâche non terminée']) assert.ok(got.includes(s), s);
+});
+const flows = (r = copy(), day = TODAY) => { const Q = M.build(r, day), of = id => Q.index[id].item; return [Q, of]; };
+test('departures: possible, waiting, blocked, or not known', () => {
+  const [Q, of] = flows(); assert.deepEqual(['RES-1', 'RES-2', 'RES-3', 'BOR-1', 'BOR-2', 'OUV-1', 'CAT-1'].map(id => of(id).flow), ['en_cours', 'attend', 'possible', 'attend', 'attend', 'attend', '']);
+  assert.deepEqual(of('RES-2').waits, ['RES-1']); assert.deepEqual([...of('BOR-1').waits].sort(), ['DEC-2', 'G1', 'm03']); assert.ok(of('BOR-2').waits.includes('G1')); assert.equal(of('annuler').flow, 'possible');
+  assert.equal(of('RES-1').awaited, 1); const r = copy(); delete r.missions.m05.deps; delete r.features['OUV-1'].deps; assert.equal(flows(r)[1]('OUV-1').flow, 'a_preciser', 'nothing says what it needs'); assert.ok(Q.week.possible.every(x => x.known));
+});
+test('a dependency is met by what finishes it: item, decision, gate, test or whole lot', () => {
+  const r = copy(), f = r.features['RES-3'], flow = (...deps) => { f.deps = deps; return flows(r)[1]('RES-3').flow; };
+  for (const id of ['CAT-1', 'DEC-1', 'G0', 'T-01', 'L1', 'm01', 'index']) assert.equal(flow(id), 'possible', id); for (const id of ['RES-1', 'DEC-2', 'DEC-4', 'G1', 'T-03', 'L4', 'm05']) assert.equal(flow(id), 'attend', id);
+  assert.equal(flow('INCONNU'), 'possible', 'falls back on its mission'); assert.equal(flow('R-1'), 'possible'); r.features['RES-1'].status = r.features['RES-2'].status = 'terminee'; f.lot = 'L3'; assert.equal(flow('L3'), 'possible', 'a lot does not wait for itself');
+});
+test('a task that names its own dependencies follows them, unless its feature is really held', () => {
+  const r = copy(); r.features['OUV-1'].tasks = { a: { title: 'a', status: 'a_faire', deps: ['DEC-1'] }, b: { title: 'b', status: 'a_faire' } }; const flow = id => flows(r)[1](id).flow; assert.deepEqual([flow('a'), flow('b')], ['attend', 'attend']);
+  delete r.features['OUV-1'].deps; assert.deepEqual([flow('a'), flow('b')], ['possible', 'attend'], 'only the order of the missions holds the feature'); r.features['OUV-1'].blocked = { reason: 'x' }; assert.equal(flow('a'), 'attend');
+});
+test('a block whose causes are gone is reported, and stays until someone removes it', () => {
+  const r = copy(); r.features['RES-3'].blocked = { reason: 'x', by: ['DEC-1'] }; let [Q, of] = flows(r); assert.equal(of('RES-3').unlocked, true); assert.equal(of('RES-3').flow, 'attend'); assert.ok(Q.week.check.includes(of('RES-3')));
+  r.features['RES-3'].blocked.by = ['DEC-1', 'DEC-2']; assert.equal(flows(r)[1]('RES-3').unlocked, false); delete r.features['RES-3'].blocked.by; assert.equal(flows(r)[1]('RES-3').unlocked, false);
+});
+test('dates that cannot hold together', () => {
+  const kinds = set => { const r = copy(); set(r.features['RES-2'], r); return flows(r)[1]('RES-2').clashes.map(c => c.kind); };
+  assert.deepEqual(kinds(() => {}), []); assert.deepEqual(kinds(f => { f.targetEnd = '2026-01-21'; }), ['dep']); assert.deepEqual(kinds(f => { f.targetEnd = '2026-01-22'; }), []); assert.deepEqual(kinds(f => { f.targetStart = '2026-02-01'; f.targetEnd = '2026-01-30'; }), ['order']);
+  assert.deepEqual(kinds(f => { f.targetEnd = '2026-02-10'; }), ['mission']); assert.deepEqual(kinds((f, r) => { f.targetEnd = '2026-01-21'; Object.assign(r.features['RES-1'], { status: 'terminee' }); }), [], 'what is finished holds nothing');
+});
+test('this week goes from today to six days later, and shows each thing once', () => {
+  const [Q] = flows(), W = Q.week; assert.deepEqual([W.from, W.to], ['2026-01-15', '2026-01-21']); assert.deepEqual(W.late.map(x => x.href), ['#f-RES-3', '#d-DEC-2']); assert.deepEqual(W.due.map(x => x.href), ['#d-DEC-3']);
+  assert.ok(flows(copy(), '2026-01-16')[0].week.due.some(x => x.href === '#f-RES-1')); assert.deepEqual(W.doing.map(x => x.id), ['RES-1', 'avis']); const all = [...W.doing, ...W.possible]; assert.equal(new Set(all).size, all.length); assert.ok(!all.some(x => x.done));
+  const late = flows(copy(), '2026-01-31')[0].week.late; assert.ok(late.some(x => x.type === 'Porte' && x.sub === 'G1, 1 condition à remplir')); assert.ok(late.some(x => x.type === 'Objectif')); assert.ok(late.some(x => x.type === 'Epic'));
 });
 test('empty database', () => { const Q = M.build({}, TODAY); assert.equal(Q.percent, 0); assert.equal(Q.missions.length, 0); });
 test('search: exact id first, accents ignored', () => {

@@ -3,12 +3,12 @@
 // verifies it and decides. See the last pilot_write in supabase/migrations/ for what can be written.
 // Answers both ways of speaking MCP over HTTP: with a handshake (2025 versions) and without (2026-07-28).
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
-const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.1.0' }, META = 'io.modelcontextprotocol/';
+const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.2.0' }, META = 'io.modelcontextprotocol/';
 const ORIGINS = ['https://claude.ai', 'https://claude.com']; // a browser page from anywhere else is refused
 const MAX_BODY = 300_000, WAIT = 8000, PART = '[A-Za-z0-9][A-Za-z0-9._-]{0,79}';
 const INSTRUCTIONS = `One project, updated only through update_project; the team reads it on a site.
 Read an item with read_items just before changing it, and pass the version you read. Use try_update first when an update touches several items.
-Texts are written in French, for the whole team. Never invent a date or a proof: leave the field out. Never write a secret or a customer's data.
+Texts are written in French, for the whole team, with the words of the site: a mission is an Epic, a feature a Story, a task a sous-tâche. Never invent a date or a proof: leave the field out. Never write a secret or a customer's data.
 Nothing can be deleted, and the history cannot be corrected: write it right the first time.`;
 
 const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days cannot be in the future; ids are lists of item ids.
@@ -22,7 +22,8 @@ const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days canno
 - registers/rules/items/ID: title, text. Rules of the project, shown to the team.
 - meta/state (change only): sheet {done, total, at}, milestones: the whole list of {date, label, done}; none can be removed or renamed.
 A gate is open when all its conditions are franchie, once the owner has said so; remplie only means ready.
-Finished needs its date and a proof; a feature needs all its tasks finished, a mission all its features. A blocked item cannot be finished.`;
+Finished needs its date and a proof; a feature needs all its tasks finished, a mission all its features. A blocked item cannot be finished.
+Work that starts (en_cours, a_valider) needs its startedAt. Reopening a finished feature or task needs a reason, given beside set: its finishedAt is then removed, and the reason stays on the item, in reopened.`;
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const text = description => ({ type: 'string', description }), choice = (...values) => ({ type: 'string', enum: values });
 const UPDATE = object({
@@ -31,6 +32,7 @@ const UPDATE = object({
     target: text('for example features/RES-1 or features/RES-1/tasks/ecran'),
     version: { type: 'integer', description: 'The version given by read_items. Required for a change.' },
     set: { type: 'object', description: 'Only the fields to write. null removes a field.' },
+    reason: text('Why a finished feature or task is reopened, one line in French. Only then, and required then.'),
     proofs: { type: 'array', description: 'Proofs to add to those of a feature or a task.', items: object({ type: choice('pr', 'commit', 'test', 'validation'), ref: text('number of the pull request, full commit id, or short name'), date: text('YYYY-MM-DD'), note: text('one line') }, ['type', 'ref']) },
   }, ['do', 'target']) },
   event: { ...object({

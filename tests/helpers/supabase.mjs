@@ -39,8 +39,8 @@ export async function supabase() {
         const { action } = q.postDataJSON(); calls.push(action); return json({ redirect_url: demand.to + (action === 'approve' ? '?code=yes' : '?error=access_denied') }); }
       const token = (q.headers().authorization || '').split('.')[1], claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : null;
       try {
-        const rpc = /^\/rest\/v1\/rpc\/(access_\w+)$/.exec(u.pathname);
-        if (rpc) { const body = q.postDataJSON() || {}, rows = await as(claims, `select public.${rpc[1]}(${'address' in body ? '$1' : ''}) r`, 'address' in body ? [body.address] : []); return json(rows[0].r === '' ? null : rows[0].r); }
+        const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes)$/.exec(u.pathname);
+        if (rpc) { const args = Object.values(q.postDataJSON() || {}), rows = await as(claims, `select public.${rpc[1]}(${args.length ? '$1' : ''}) r`, args); return json(rows[0].r === '' ? null : rows[0].r); }
         const id = u.searchParams.get('id');
         if (id) { const rows = await as(claims, "select data from public.documents where collection = 'originals' and id = $1", [id.slice(3)]); return json(rows); }
         const from = +(u.searchParams.get('offset') || 0), limit = +(u.searchParams.get('limit') || 1000);
