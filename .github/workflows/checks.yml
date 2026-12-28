@@ -1,6 +1,7 @@
 name: checks
 on:
   push:
+  workflow_dispatch: # publish again without a new commit; a re-run keeps the old "private" answer
 permissions:
   contents: read
 concurrency:
