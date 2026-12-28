@@ -12,9 +12,10 @@
     "configure": "node scripts/configure.mjs",
     "check": "node scripts/check-public.mjs",
     "test:model": "node --test tests/model.test.mjs",
-    "test:database": "node --test tests/database.test.mjs",
-    "test:app": "node --test tests/app.test.mjs tests/online.test.mjs",
-    "test": "npm run check && npm run test:model && npm run test:database && npm run test:app"
+    "test:database": "node --test tests/database.test.mjs tests/pilot.test.mjs",
+    "test:server": "node --test tests/server.test.mjs",
+    "test:app": "node --test tests/app.test.mjs tests/online.test.mjs tests/authorize.test.mjs",
+    "test": "npm run check && npm run test:model && npm run test:database && npm run test:server && npm run test:app"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",

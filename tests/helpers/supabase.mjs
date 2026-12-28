@@ -15,11 +15,11 @@ export async function supabase() {
   for (const [who, n] of Object.entries(PEOPLE)) await db.query('insert into auth.identities values ($1, $2, $3, now())', [uuid(n), 'github', { email: who + '@example.com', email_verified: true }]);
   await db.query('select private.restore($1)', [fromProject(sample)]);
   const as = (claims, sql, args) => db.transaction(async t => { await t.exec(`set local role ${claims ? 'authenticated' : 'anon'}`); if (claims) await t.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]); return (await t.query(sql, args)).rows; });
-  /** Prepares a page. `who` is signed in already; `next` signs in when the page asks; `refuse` is the reason given instead. */
-  const prepare = ({ who, next, refuse } = {}) => async page => {
+  /** Prepares a page. `who` is signed in already; `next` signs in when the page asks; `refuse` is the reason given instead; `demand` is what an application asks. */
+  const prepare = ({ who, next, refuse, demand } = {}) => async page => {
     const calls = []; page.calls = calls; let push = null; page.change = () => push && push();
     await page.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.CONFIG = { url: '${URL_}', key: 'sb_publishable_test', providers: ['github', 'google'] };` }));
-    await page.route(u => u.pathname === '/', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(SOURCES, () => sources(URL_)) }); });
+    await page.route(u => ['/', '/autoriser.html'].includes(u.pathname), async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(SOURCES, () => sources(URL_)) }); });
     if (who) await page.addInitScript(s => { if (!sessionStorage.getItem('once')) { localStorage.setItem('mt2-session', s); sessionStorage.setItem('once', '1'); } }, JSON.stringify(session(who)));
     await page.routeWebSocket(u => u.href.startsWith(URL_.replace('https', 'wss')), ws => ws.onMessage(m => {
       const [join, ref, topic, event] = JSON.parse(m), send = (e, payload, r = null) => ws.send(JSON.stringify([join, r, topic, e, payload]));
@@ -30,10 +30,13 @@ export async function supabase() {
       const q = route.request(), u = new URL(q.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       const json = (body, status = 200) => route.fulfill({ status, headers: cors, json: body }); calls.push(`${q.method()} ${u.pathname}`);
       if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-      if (u.pathname === '/auth/v1/authorize') { const back = u.searchParams.get('redirect_to'); const to = back + (refuse ? '?error=server_error&error_description=' + encodeURIComponent(refuse) : '?code=one-time');
+      if (u.pathname === '/auth/v1/authorize') { const back = u.searchParams.get('redirect_to'); const to = back + (back.includes('?') ? '&' : '?') + (refuse ? 'error=server_error&error_description=' + encodeURIComponent(refuse) : 'code=one-time');
         return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(to)})</script>` }); } // a script, because the tests cannot intercept the end of an HTTP redirect
       if (u.pathname === '/auth/v1/token') return json(session(next));
       if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
+      const ask = /^\/auth\/v1\/oauth\/authorizations\/([\w-]+)(\/consent)?$/.exec(u.pathname); // the demand of an application, as the owner sees it
+      if (ask) { if (!demand || ask[1] !== demand.id) return json({ code: 404, error_code: 'oauth_authorization_not_found', msg: 'authorization not found' }, 404); if (!ask[2]) return json(demand.known ? { redirect_url: demand.to + '?code=known' } : { authorization_id: demand.id, redirect_uri: demand.to, client: { id: 'x', name: demand.name }, user: { id: 'x', email: 'x' }, scope: 'email' });
+        const { action } = q.postDataJSON(); calls.push(action); return json({ redirect_url: demand.to + (action === 'approve' ? '?code=yes' : '?error=access_denied') }); }
       const token = (q.headers().authorization || '').split('.')[1], claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : null;
       try {
         const rpc = /^\/rest\/v1\/rpc\/(access_\w+)$/.exec(u.pathname);

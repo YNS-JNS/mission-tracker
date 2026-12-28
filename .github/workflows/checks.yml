@@ -25,6 +25,7 @@ jobs:
       - run: npm run check
       - run: npm run test:model
       - run: npm run test:database
+      - run: npm run test:server
       - run: npm run test:app
         env:
           CHROME_PATH: /usr/bin/google-chrome # already on the runner: nothing to download

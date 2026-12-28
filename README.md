@@ -29,7 +29,8 @@ npm test
 | `npm run check` | No secret, address, phone number or unexpected file, in the files and in the whole Git history |
 | `npm run test:model` | The calculations: progress, delays, gates, warnings, search |
 | `npm run test:database` | Who reads, who writes, what the database refuses, and a real restore of a backup |
-| `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states, sign-in and access list |
+| `npm run test:server` | What the assistant can read and write, and what the server refuses |
+| `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states, sign-in, access list and the page that accepts an application |
 
 GitHub runs the same checks on each push, on every branch.
 
@@ -40,6 +41,7 @@ If Chrome is already installed, `CHROME_PATH=/path/to/chrome npm run test:app` u
 | Path | Role |
 | --- | --- |
 | `site/index.html` | The page |
+| `site/autoriser.html` | Where the owner accepts the assistant that updates the project |
 | `site/js/source.js` | Where the data comes from: the fictive sample, or the online database named in `site/js/config.js` |
 | `site/js/model.js` | Calculations, without any display |
 | `site/js/views.js` | The pages |
@@ -47,7 +49,7 @@ If Chrome is already installed, `CHROME_PATH=/path/to/chrome npm run test:app` u
 | `site/js/app.js` | Navigation, search, theme |
 | `site/css/` | Design system, then the page's own styles |
 | `site/vendor/`, `site/fonts/` | jsPDF (MIT), supabase-js (MIT) and Hanken Grotesk (OFL), served from here |
-| `supabase/` | The database: tables, rights, rules |
+| `supabase/` | The database (tables, rights, rules) and the server for updates |
 | `private-repo/` | Template of the private repository that receives the nightly backup |
 | `scripts/`, `tests/` | Local server, privacy check, configuration, backup, automatic tests |
 | `docs/` | [Architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md) and [data model](docs/DATA-MODEL.md) |

@@ -32,18 +32,30 @@ One PostgreSQL on Supabase, described by `supabase/migrations/`.
 | `public.documents` | The project, one row per document. Authorised people read it, nobody writes it from the site |
 | `private.members` | Access list: one owner, and readers |
 | `private.changes` | Every change, old and new value |
-| `access_me`, `access_list`, `access_add`, `access_remove` | The only functions the site can call |
+| `access_me`, `access_list`, `access_add`, `access_remove` | The functions the site can call |
+| `private.pilots` | The application allowed to update the project. Empty: nothing can write |
+| `pilot_write`, `pilot_me` | The only way to write, open to that application only |
 | `private.export`, `private.restore` | Backup, and restore into an empty database |
 
-`tests/database.test.mjs` runs the migration on a real PostgreSQL in memory and checks each refusal. Setup and backups: [operations](OPERATIONS.md).
+`tests/database.test.mjs` runs the migrations on a real PostgreSQL in memory and checks each refusal. `tests/pilot.test.mjs` does the same for updates. Setup and backups: [operations](OPERATIONS.md).
 
-## What comes next
+## Updates
 
-A separate, limited way to write updates. Until then, only the database administrator can.
+```
+assistant  ->  Edge Function "pilot"  ->  pilot_write  ->  documents, history, changes
+(MCP)          (no right, no secret)      (checks all)
+```
+
+One assistant, approved by the owner, updates the project over the Model Context Protocol (MCP).
+
+- **Sign-in.** The assistant is an OAuth client of Supabase. The owner signs in with GitHub and accepts it on `site/autoriser.html`. Supabase writes the client's id in the token.
+- **Server.** `supabase/functions/pilot/server.js` offers five tools: `read_project`, `list_items`, `read_items`, `try_update`, `update_project`. It passes the caller's token to the database and holds no key.
+- **Rules.** `public.pilot_write` checks that the caller is the owner through an approved client, then each field and value, the version that was read, and that the project has no new gap: a finished item without a date or a proof, an unknown id, a finished mission with open features. The change and its line of history are written together, or not at all.
+- **Out of reach.** No delete, no change to history, to original sheets, to the size or number of missions, or to the access list. Those stay with the database administrator.
 
 ## Choices
 
 - **One project.** No project list, on purpose.
-- **Read only.** Updates arrive in the database, never through the page. The access list is the one exception, for the owner.
+- **Read only site.** Updates arrive in the database, never through the page. The access list is the one exception, for the owner.
 - **Everything is computed in the page.** Progress and mission states are never stored, so they cannot disagree with the features.
 - **Hash addresses** (`#gantt`, `#f-RES-1`), because GitHub Pages serves only real files.

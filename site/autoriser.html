@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Autoriser une application · Mission Tracker</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://hewdxmckgjlbwqbjumnq.supabase.co wss://hewdxmckgjlbwqbjumnq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="js/theme.js"></script>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/design-system.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="mt">
+<main id="ask" aria-live="polite">
+  <p class="brand"><strong>Mission Tracker</strong></p>
+  <section id="wait"><h1>Un instant</h1><p class="muted">La demande est en cours de vérification.</p></section>
+  <section id="signin" hidden><h1>Connectez-vous pour répondre à la demande</h1><p class="muted">Une application demande à mettre à jour le projet. Seul le propriétaire peut l’accepter.</p><div id="providers" class="row wrap"></div></section>
+  <section id="consent" hidden>
+    <h1>Laisser <span id="name"></span> mettre à jour le projet ?</h1>
+    <p>Acceptez seulement si vous venez de demander cette connexion vous-même.</p>
+    <dl>
+      <dt>L’application pourra</dt><dd>Lire le projet</dd><dd>Modifier et ajouter des éléments, avec une trace de chaque changement</dd>
+      <dt>L’application ne pourra pas</dt><dd>Supprimer un élément ni corriger l’historique</dd><dd>Voir ou changer les accès de l’équipe</dd>
+      <dt>Compte utilisé</dt><dd id="email"></dd>
+      <dt>Réponse envoyée à</dt><dd id="host"></dd>
+    </dl>
+    <div class="row wrap"><button type="button" class="mt-button" data-main id="yes">Autoriser</button><button type="button" class="mt-button" id="no">Refuser</button></div>
+  </section>
+  <section id="stop" hidden><h1 id="title"></h1><p class="muted" id="why"></p><div class="row wrap"><button type="button" class="mt-button" id="other" hidden>Changer de compte</button><a class="mt-button" href="./">Ouvrir Mission Tracker</a></div></section>
+</main>
+<script src="js/config.js"></script>
+<script src="js/authorize.js"></script>
+</body>
+</html>
