@@ -294,9 +294,24 @@
     return [head('Comptes rendus', 'Préparés à partir des données du projet', btn('Copier le texte', 'copy-report', 'copy'), S.canSave && btn('Exporter en PDF', 'pdf-report', 'dl', true)), h`<div class="two" style="grid-template-columns:${S.wide ? 'minmax(0,270px) minmax(0,1fr)' : 'minmax(0,1fr)'}"><div class="mt-panel pick">${L.map(([id, t, s]) => h`<button type="button" data-set="report" data-value="${id}" aria-pressed="${String(id === k)}">${t}<span>${s}</span></button>`)}</div><article class="mt-panel paper">${o}</article></div>`];
   }
 
+  // ---------- sign-in and access list
+  const PROVIDER = { github: 'GitHub', google: 'Google' };
+  const choices = providers => h`<div class="row wrap signin">${providers.map((p, i) => h`<button type="button" class="mt-button" data-act="signin" data-value="${p}"${i ? '' : new Raw(' data-main')}>Continuer avec ${PROVIDER[p]}</button>`)}</div>`;
+  const signin = (providers, failed) => state('lock', 'Connectez-vous pour voir le projet', failed ? 'La connexion n’a pas abouti. Réessayez, avec l’adresse e-mail autorisée par le propriétaire du projet.' : 'Le projet est réservé aux personnes autorisées par son propriétaire. Aucun mot de passe n’est demandé ici.',
+    choices(providers));
+  const denied = (email, providers) => state('lock', 'Votre adresse n’est pas autorisée', email ? h`Vous êtes connecté avec ${email}. Demandez au propriétaire du projet d’autoriser cette adresse, ou changez de compte.` : 'Demandez au propriétaire du projet d’autoriser l’adresse e-mail de votre compte, ou utilisez un autre compte.', email ? btn('Changer de compte', 'signout', 'user', true) : choices(providers));
+  function access(S) {
+    const l = S.members;
+    return [head('Accès', 'Les personnes de cette liste peuvent consulter le projet. Aucune ne peut le modifier.'),
+      h`<form id="invite" class="mt-panel invite"><div class="mt-field"><label for="address">Adresse e-mail à autoriser</label><input id="address" type="email" value="${S.address || ''}" required maxlength="254" autocomplete="off" aria-describedby="address-help"></div><button class="mt-button" data-main${S.busy ? new Raw(' disabled') : ''}>Autoriser</button><p id="address-help" class="mt-meta">Celle du compte GitHub ou Google de la personne. Aucun message ne lui est envoyé : donnez-lui l’adresse de cette page.</p></form>`,
+      S.accessError ? h`<div class="note" role="alert">${ic('risk')}<span>${S.accessError}</span></div>` : '',
+      !l ? h`<p class="muted" role="status">${S.accessError ? '' : 'Chargement de la liste…'}</p>` : table(['Adresse', 'Droit', 'Autorisée le', 'Dernière connexion', 'Action'], l.map(m => [h`<span class="txt">${m.email}</span>`, m.owner ? 'Propriétaire' : 'Consultation', long(m.addedAt), m.seenAt ? stamp(m.seenAt) : 'Jamais', m.owner ? h`<span class="muted">Toujours autorisée</span>`
+        : h`<button type="button" class="mt-button" data-act="${S.removing === m.email ? 'access-remove' : 'access-ask'}" data-value="${m.email}"${S.busy ? new Raw(' disabled') : ''}>${S.removing === m.email ? 'Confirmer le retrait' : 'Retirer'}</button>`]))];
+  }
+
   const missing = () => [head('Page introuvable', 'Cet élément n’existe pas ou plus.'), h`<p><a href="#tableau">Revenir au tableau de bord</a></p>`];
   const state = (icon, title, sub, act) => h`<div class="center"><div class="mt-state">${ic(icon, 28)}<strong>${title}</strong><span class="muted" style="max-width:44ch">${sub}</span>${act || ''}</div></div>`;
   const originalRow = (O, id, row_) => { if (!O) return null; const r = (O.rows || {})[row_] || Object.values(O.rows || {}).find(x => x[0] === id); return r ? kv(O.columns.map((c, i) => [c, r[i] ? h`<span class="txt">${r[i]}</span>` : h`<span class="muted">vide</span>`])) : null; };
 
-  window.VIEWS = { h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
+  window.VIEWS = { h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
 })();

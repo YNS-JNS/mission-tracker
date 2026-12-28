@@ -2,9 +2,11 @@
 // Usage: npm run check            the files and the whole history
 //        npm run check -- --files the files only
 import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { check, sources } from './configure.mjs';
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
 const SKIP = /^(site\/vendor\/|package-lock\.json$)/, BINARY = /\.woff2$/;
-const ALLOWED = /^(\.gitignore|LICENSE|README\.md|SECURITY\.md|package(-lock)?\.json|\.github\/workflows\/[\w-]+\.yml|docs\/[\w-]+\.md|scripts\/[\w-]+\.mjs|tests\/[\w-]+\.test\.mjs|site\/(index\.html|icon\.svg)|site\/(css|js)\/[\w-]+\.(css|js)|site\/js\/package\.json|site\/fonts\/(OFL\.txt|[\w-]+\.woff2)|site\/vendor\/jspdf\.umd\.min\.js|site\/demo\/project\.json)$/;
+const ALLOWED = /^(\.gitignore|LICENSE|README\.md|SECURITY\.md|package(-lock)?\.json|\.github\/workflows\/[\w-]+\.yml|docs\/[\w-]+\.md|scripts\/[\w-]+\.mjs|tests\/([\w-]+\.test|helpers\/[\w-]+)\.mjs|supabase\/migrations\/\d{14}_\w+\.sql|private-repo\/(README\.md|\.github\/workflows\/(backup|restore)\.yml)|site\/(index\.html|icon\.svg)|site\/(css|js)\/[\w-]+\.(css|js)|site\/js\/package\.json|site\/fonts\/(OFL\.txt|[\w-]+\.woff2)|site\/vendor\/(jspdf\.umd\.min\.js|supabase\.js|supabase-LICENSE\.txt)|site\/demo\/project\.json)$/;
 const RULES = [
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['access token', /\b(gh[pousr]_\w{30,}|github_pat_\w{30,}|sbp_\w{30,}|sb_secret_\w{10,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abpr]-[\w-]{10,}|eyJ[\w-]{15,}\.eyJ[\w-]{15,}\.[\w-]{10,})/],
@@ -33,5 +35,9 @@ if (!process.argv.includes('--files')) {
     }
   }
 }
+// The site may only talk to the database named in its configuration, with a key that is public by design.
+const config = await readFile('site/js/config.js', 'utf8'), [, url, key] = /url: '([^']*)', key: '([^']*)'/.exec(config) || [];
+if (url === undefined) found.add('site/js/config.js: cannot be read, use `npm run configure`');
+else { try { if (url) check(url, key, ['github']); } catch (e) { found.add('site/js/config.js: ' + e.message); } if (!(await readFile('site/index.html', 'utf8')).includes(`; ${sources(url)};`)) found.add('site/index.html: the security policy does not match site/js/config.js, use `npm run configure`'); }
 if (found.size) { console.error('Private content or unexpected files:\n  ' + [...found].join('\n  ')); process.exit(1); }
 console.log(`Nothing private found (files${commits.length ? ` and ${commits.length} commit${commits.length > 1 ? 's' : ''}` : ''}).`);

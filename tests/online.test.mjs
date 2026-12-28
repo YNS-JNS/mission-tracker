@@ -1,0 +1,53 @@
+// The site connected to its database: sign-in, reading, live changes, access list, removal.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { check } from '../scripts/configure.mjs';
+import { supabase, URL_ } from './helpers/supabase.mjs';
+let site, browser, online;
+before(async () => { [site, browser, online] = await Promise.all([serve(), chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }), supabase()]); });
+after(async () => { await browser?.close(); site?.close(); await online?.db.close(); });
+async function open(who, hash = '', opt = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opt.context }), page = await context.newPage(), problems = [], outside = [];
+  page.on('pageerror', e => problems.push(String(e))); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+  page.on('request', r => { const u = r.url(); if (!u.startsWith(site.url) && !u.startsWith(URL_) && !/^(data|blob):/.test(u)) outside.push(u); });
+  await online.prepare({ who, ...opt })(page); await page.goto(site.url + (hash && '#' + hash)); await page.waitForSelector('h1, .mt-state');
+  return { page, problems, outside, text: () => page.innerText('body'), close: () => context.close() };
+}
+const SECRET = /bibliothèque|RES-1/i;
+
+test('a visitor sees the sign-in choices and nothing of the project', async () => {
+  const s = await open(null); assert.match(await s.text(), /Connectez-vous/); assert.doesNotMatch(await s.text(), SECRET);
+  assert.equal(await s.page.locator('[data-act=signin]').count(), 2); assert.ok(!s.page.calls.some(c => c.includes('/rest/')), 'no data is asked for'); assert.deepEqual(s.problems, []); await s.close();
+});
+test('signing in comes back to the page that was asked, with a clean address', async () => {
+  const s = await open(null, 'gantt', { next: 'reader' }); await s.page.click('text=Continuer avec GitHub'); await s.page.waitForSelector('#gs');
+  await s.page.waitForFunction(() => location.hash === '#gantt' && !location.search); assert.match(await s.text(), /reader@example\.com/); assert.match(await s.text(), SECRET);
+  assert.equal(await s.page.locator('a[href="#acces"]').count(), 0); assert.deepEqual(s.problems, []); assert.deepEqual(s.outside, []); await s.close();
+});
+test('an address that is not authorised is told so, and sees nothing', async () => {
+  let s = await open('stranger'); assert.match(await s.text(), /n’est pas autorisée/); assert.match(await s.text(), /stranger@example\.com/); assert.doesNotMatch(await s.text(), SECRET);
+  await s.page.click('text=Changer de compte'); await s.page.waitForSelector('[data-act=signin]'); await s.close();
+  s = await open(null, '', { refuse: 'address not authorised' }); await s.page.click('text=Continuer avec Google'); await s.page.waitForSelector('text=n’est pas autorisée'); assert.equal(new URL(s.page.url()).search, ''); await s.close();
+});
+test('a change in the database shows without reloading', async () => {
+  const s = await open('reader', 'f-RES-1'); await s.page.waitForSelector('h1'); await s.page.waitForTimeout(300);
+  await online.db.exec("update public.documents set data = jsonb_set(data, '{title}', '\"Titre changé en direct\"') where collection = 'features' and id = 'RES-1'"); s.page.change();
+  await s.page.waitForSelector('h1:has-text("Titre changé en direct")'); await s.close();
+});
+test('an original row is read from the database', async () => { const s = await open('reader', 'd-DEC-2'); await s.page.locator('details.orig summary').first().click(); await s.page.waitForFunction(() => /Deux modèles/.test(document.querySelector('.orig-body').innerText)); await s.close(); });
+test('the owner adds and removes an access, and the removed person loses the page', async () => {
+  const s = await open('owner', 'acces'); await s.page.waitForSelector('td:has-text("Propriétaire")'); const has = a => s.page.locator('tr', { hasText: a }).count();
+  await s.page.fill('#address', 'Stranger@example.com'); await s.page.click('#invite button'); await s.page.waitForSelector('tr:has-text("stranger@example.com")'); assert.equal(await s.page.inputValue('#address'), '');
+  const t = await open('stranger'); assert.match(await t.page.innerText('h1'), /./);
+  const row = s.page.locator('tr', { hasText: 'stranger@example.com' }); await row.getByRole('button', { name: 'Retirer' }).click(); assert.equal(await has('stranger@example.com'), 1, 'asks first'); await row.getByRole('button', { name: 'Confirmer' }).click(); await s.page.waitForFunction(() => !document.querySelector('#main').innerText.includes('stranger@example.com'));
+  assert.deepEqual(s.problems, []); await s.close();
+  await t.page.evaluate(() => dispatchEvent(new Event('online'))); await t.page.waitForSelector('text=n’est pas autorisée'); assert.doesNotMatch(await t.text(), SECRET); await t.close();
+});
+test('a reader who types the address of the access page gets the dashboard', async () => { const s = await open('reader', 'acces'); assert.equal(await s.page.locator('#invite').count(), 0); assert.ok(!s.page.calls.some(c => c.includes('access_list'))); await s.close(); });
+test('the access page fits on a phone', async () => { const s = await open('owner', 'acces', { context: { viewport: { width: 390, height: 844 } } }); await s.page.waitForSelector('td'); assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await s.close(); });
+test('signing out drops the session', async () => { const s = await open('reader'); await s.page.click('text=Se déconnecter'); await s.page.waitForSelector('[data-act=signin]'); assert.equal(await s.page.evaluate(() => localStorage.getItem('mt2-session')), null); await s.close(); });
+test('the site refuses to be configured with a secret key', () => {
+  assert.throws(() => check(URL_, 'sb_secret_' + 'x'.repeat(12), ['github']), /publishable/); assert.throws(() => check(URL_, 'any.other.key', ['github']), /publishable/); assert.throws(() => check('http://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghijkl', ['github'])); check(URL_, 'sb_publishable_abcdefghijkl', ['github', 'google']);
+});

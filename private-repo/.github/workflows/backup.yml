@@ -1,0 +1,44 @@
+name: backup
+on:
+  schedule:
+    - cron: '17 3 * * *' # every night, UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PGHOST: REPLACE_WITH_POOLER_HOST
+      PGPORT: 5432
+      PGDATABASE: postgres
+      PGUSER: tracker_backup.REPLACE_WITH_PROJECT_ID
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: supabase.crt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: YNS-JNS/mission-tracker
+          path: code
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+        working-directory: code
+      - name: Export the database
+        run: psql -XAtq -v ON_ERROR_STOP=1 -c 'select private.export()' > "$RUNNER_TEMP/export.json"
+        env:
+          PGPASSWORD: ${{ secrets.BACKUP_PASSWORD }} # an account that can only export
+      - name: Restore it into an empty database, compare, then keep it
+        run: node code/scripts/backup.mjs save "$RUNNER_TEMP/export.json" data
+      - name: Save
+        run: |
+          git config user.name backup
+          git config user.email backup@users.noreply.github.com
+          git add data
+          git commit -m "chore: backup of $(date -u +%F)"
+          git push

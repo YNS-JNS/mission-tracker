@@ -1,0 +1,36 @@
+name: restore
+# Fills an EMPTY database from a file of this repository. It refuses a database that already holds a project.
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: File to restore
+        default: data/latest.json
+        required: true
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PGHOST: REPLACE_WITH_POOLER_HOST
+      PGPORT: 5432
+      PGDATABASE: postgres
+      PGUSER: postgres.REPLACE_WITH_PROJECT_ID
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: supabase.crt
+      FILE: ${{ inputs.file }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          test -f "$FILE"
+          psql -Xq -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
+          \set content `cat "$FILE"`
+          select private.restore(:'content');
+          SQL
+        env:
+          PGPASSWORD: ${{ secrets.RESTORE_PASSWORD }} # added for a restore, deleted right after

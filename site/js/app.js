@@ -1,22 +1,26 @@
-// Mission Tracker, app: navigation, search, theme and rendering. The page only reads: it holds no call that writes data.
+// Mission Tracker, app: navigation, search, theme, sign-in and rendering. The page never changes the project.
+// The access list is the only thing it can change, for the owner only: the database decides, not this file.
 (function () {
   'use strict';
   const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
   const NAV = [['dash', 'Tableau de bord', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['list', 'Fonctionnalités', 'fonctionnalites'], ['hist', 'Historique', 'historique'], ['doc', 'Comptes rendus', 'comptes-rendus']];
   const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques']];
+  const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'];
   const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
   const S = { featView: 'tableau', featTab: 'toutes', filters: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
-  let raw = null, P = null, problem = '', stale = false, timer = 0, originals = {}, opened = false;
+  let raw = null, P = null, problem = '', who = '', stale = false, timer = 0, originals = {}, opened = false;
 
   // ---------- navigation
   const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
   const light = () => document.documentElement.dataset.look === 'light';
   const link = ([i, l, p], on, n) => h`<a href="#${p}"${on ? raw_(' aria-current="page"') : ''}>${ic(i)}<span>${l}</span>${n ? h`<b>${n}</b>` : ''}</a>`;
+  const owner = () => !!(P && SOURCE.account && SOURCE.account.owner);
+  const account = () => { const a = P && SOURCE.account; return [owner() && link(ACCESS, route().page === 'acces'), h`<div class="row who">${ic('user')}<span class="cut">${a ? a.email : 'Consultation seule'}</span></div>`, a && h`<button type="button" data-act="signout">${ic('back')}Se déconnecter</button>`]; };
   function chrome() {
     const r = route().page, open = P ? P.decisions.filter(d => d.open).length : 0, themeB = h`<button type="button" data-act="theme">${ic(light() ? 'moon' : 'sun')}${light() ? 'Thème sombre' : 'Thème clair'}</button>`;
     const regs = REG.map(x => link(x, r === x[2], x[2] === 'decisions' ? open : 0));
-    $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div><div class="row who">${ic('user')}Consultation seule</div>${themeB}`);
-    $('morenav').innerHTML = out([[NAV[3], NAV[4], NAV[5]].map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, themeB]);
+    $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div>${account()}${themeB}`);
+    $('morenav').innerHTML = out([[NAV[3], NAV[4], NAV[5]].map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
     const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
     $('bottom').innerHTML = out([b.map(([i, l, p]) => h`<a href="#${p}"${p === r ? raw_(' aria-current="page"') : ''}>${ic(i, 21)}${l}</a>`), h`<button type="button" data-act="more"${inB ? '' : raw_(' aria-current="page"')}>${ic('menu', 21)}Plus</button>`]);
   }
@@ -25,7 +29,7 @@
   function page() {
     const r = route();
     if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id);
-    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S) };
+    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
     return (views[r.page] || views.tableau)();
   }
   function render(keep) {
@@ -33,7 +37,7 @@
     const main = $('main'), f = document.activeElement, id = keep && f && main.contains(f) && f.id, sel = id && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
     const key = f && main.contains(f) && f.dataset && f.dataset.set ? [f.dataset.set, f.dataset.value] : null, x = keep && $('gs') ? $('gs').scrollLeft : null;
     const openO = keep ? [...main.querySelectorAll('details.orig[open]')].map(d => [...main.querySelectorAll('details.orig')].indexOf(d)) : [];
-    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses missions sont enregistrées.') : problem === 'signin' ? state('lock', 'Connectez-vous pour voir le projet', 'Les données sont réservées aux personnes autorisées par le propriétaire du projet.') : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
+    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses missions sont enregistrées.') : problem === 'signin' ? V.signin(SOURCE.providers, who === 'failed') : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
     S.wide = wide.matches; 
     main.innerHTML = out(page());
     openO.forEach(i => { const d = main.querySelectorAll('details.orig')[i]; if (d) d.open = true; });
@@ -60,8 +64,18 @@
     render(list); document.querySelectorAll('dialog[open]').forEach(d => d.close());
     if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
     else if (list || (r.kind === 'g' && !first)) scrollTo(0, y); else if (!first) { scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
-    const all = [...NAV, ...REG].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
+    if (r.page === 'acces' && owner()) members();
+    const all = [...NAV, ...REG, ACCESS].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
   }
+
+  // ---------- access list, owner only
+  async function members(change, done) {
+    S.busy = !!change; S.accessError = ''; if (change) render(true);
+    try { if (change) await change(); S.members = await SOURCE.access.list(); S.removing = ''; if (done) { toast(done); S.address = ''; } }
+    catch (e) { S.accessError = e && e.code === '23514' ? 'Cette adresse e-mail n’est pas valide.' : 'La liste n’a pas pu être mise à jour. Vérifiez votre connexion, puis réessayez.'; }
+    S.busy = false; if (P && route().page === 'acces') render(true);
+  }
+  document.addEventListener('submit', e => { if (e.target.id !== 'invite') return; e.preventDefault(); const a = $('address').value.trim(); if (a) members(() => SOURCE.access.add(a), 'Adresse autorisée.'); });
 
   // ---------- actions
   let toastT; const toast = s => { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500); };
@@ -71,6 +85,9 @@
   const ACT = {
     search: openSearch, more: () => $('more').showModal(), close: el => el.closest('dialog').close(), retry: () => { problem = ''; $('main').innerHTML = '<div class="skel" role="status" aria-label="Chargement du projet"><i></i><i></i><i></i></div>'; start(); },
     theme: () => { if (light()) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = 'light'; try { localStorage.setItem('mt2-look', light() ? 'light' : 'dark'); } catch (e) { /* private browsing */ } chrome(); },
+    signin: async el => { el.disabled = true; try { await SOURCE.signIn(el.dataset.value); } catch (e) { el.disabled = false; toast('La connexion ne démarre pas. Réessayez dans un instant.'); } },
+    signout: async () => { try { await SOURCE.signOut(); } catch (e) { /* the session is dropped here in any case */ } location.replace(location.pathname); },
+    'access-ask': el => { S.removing = el.dataset.value; render(true); }, 'access-remove': el => members(() => SOURCE.access.remove(el.dataset.value), 'Accès retiré.'),
     fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
     kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },
     'clear-filters': () => { S.filters = {}; S.featTab = 'toutes'; render(true); },
@@ -83,7 +100,7 @@
     if (e.target.matches('dialog')) e.target.close();
     const l = e.target.closest('a[href^="#"]'); if (l && l.getAttribute('href') === location.hash) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); const m = /^#mission-(\d+)$/.exec(location.hash); if (m) { S.open.add(+m[1]); render(true); } }
   });
-  document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.filter; if (!k) return; if (k === 'histPeriod') S.histPeriod = e.target.value; else S.filters[k] = e.target.value; render(true); });
+  document.addEventListener('input', e => { if (e.target.id === 'address') S.address = e.target.value; const k = e.target.dataset && e.target.dataset.filter; if (!k) return; if (k === 'histPeriod') S.histPeriod = e.target.value; else S.filters[k] = e.target.value; render(true); });
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     if (e.key === ' ' && e.target.matches('a[role=button]')) { e.preventDefault(); e.target.click(); }
@@ -95,7 +112,7 @@
   }, true);
   async function showOriginal(d) { // the copy of the sheet is read only when someone opens a row
     const k = d.dataset.orig, box = d.querySelector('.orig-body');
-    try { if (!originals[k]) originals[k] = await window.SOURCE.original(k); const r = V.originalRow(originals[k], d.dataset.id, d.dataset.row); box.innerHTML = r ? out(r) : 'Cette ligne n’est pas dans la copie du classeur.'; box.classList.toggle('muted', !r); } catch (e) { box.textContent = 'La ligne ne se charge pas. Refermez puis rouvrez pour réessayer.'; }
+    try { if (!originals[k]) originals[k] = await SOURCE.original(k); const r = V.originalRow(originals[k], d.dataset.id, d.dataset.row); box.innerHTML = r ? out(r) : 'Cette ligne n’est pas dans la copie du classeur.'; box.classList.toggle('muted', !r); } catch (e) { box.textContent = 'La ligne ne se charge pas. Refermez puis rouvrez pour réessayer.'; }
   }
 
   // ---------- search
@@ -117,7 +134,11 @@
     if (stop) stop();
     const fail = kind => { clearTimeout(timer); if (P) { stale = true; offline(); } else { problem = kind; render(); } };
     clearTimeout(timer); timer = setTimeout(() => fail('error'), 12000);
-    stop = window.SOURCE.subscribe(data => { clearTimeout(timer); stale = false; raw = data; update(); }, e => fail(e && e.code === 'signin' ? 'signin' : 'error'));
+    stop = SOURCE.subscribe(data => { clearTimeout(timer); stale = false; raw = data; update(); }, e => {
+      if (!e || !['signin', 'denied'].includes(e.code)) { fail('error'); return; }
+      clearTimeout(timer); raw = P = null; originals = {}; S.members = null; opened = false; $('offline').hidden = true; document.querySelectorAll('dialog[open]').forEach(d => d.close()); // nothing of the project stays on screen
+      problem = e.code; who = e.code === 'denied' ? e.email || '' : e.failed ? 'failed' : ''; render();
+    });
   }
   addEventListener('hashchange', () => { if (P) enter(); else chrome(); });
   addEventListener('online', offline); addEventListener('offline', offline);

@@ -23,6 +23,29 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
       - run: npm run test:model
+      - run: npm run test:database
       - run: npm run test:app
         env:
           CHROME_PATH: /usr/bin/google-chrome # already on the runner: nothing to download
+  # Puts site/ on GitHub Pages. Never runs while the repository is private, nor for another branch than main.
+  publish:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -28,7 +28,8 @@ npm test
 | --- | --- |
 | `npm run check` | No secret, address, phone number or unexpected file, in the files and in the whole Git history |
 | `npm run test:model` | The calculations: progress, delays, gates, warnings, search |
-| `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states |
+| `npm run test:database` | Who reads, who writes, what the database refuses, and a real restore of a backup |
+| `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states, sign-in and access list |
 
 GitHub runs the same checks on each push, on every branch.
 
@@ -39,15 +40,17 @@ If Chrome is already installed, `CHROME_PATH=/path/to/chrome npm run test:app` u
 | Path | Role |
 | --- | --- |
 | `site/index.html` | The page |
-| `site/js/source.js` | Where the data comes from. The only file to replace for another database |
+| `site/js/source.js` | Where the data comes from: the fictive sample, or the online database named in `site/js/config.js` |
 | `site/js/model.js` | Calculations, without any display |
 | `site/js/views.js` | The pages |
 | `site/js/exports.js` | CSV and PDF files |
 | `site/js/app.js` | Navigation, search, theme |
 | `site/css/` | Design system, then the page's own styles |
-| `site/vendor/`, `site/fonts/` | jsPDF (MIT) and Hanken Grotesk (OFL), served from here |
-| `scripts/`, `tests/` | Local server, privacy check, automatic tests |
-| `docs/` | [Architecture](docs/ARCHITECTURE.md) and [data model](docs/DATA-MODEL.md) |
+| `site/vendor/`, `site/fonts/` | jsPDF (MIT), supabase-js (MIT) and Hanken Grotesk (OFL), served from here |
+| `supabase/` | The database: tables, rights, rules |
+| `private-repo/` | Template of the private repository that receives the nightly backup |
+| `scripts/`, `tests/` | Local server, privacy check, configuration, backup, automatic tests |
+| `docs/` | [Architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md) and [data model](docs/DATA-MODEL.md) |
 
 ## Work on it
 

@@ -17,21 +17,33 @@ The app knows only this interface, in `site/js/source.js`:
 | `SOURCE.subscribe(onData, onError)` | Calls `onData` with the whole project, now and after each change. Returns a function that stops it |
 | `SOURCE.original(name)` | A promise of one archived sheet, read only when someone opens an original row |
 
-`onError` receives `{ code: 'signin' }` when the visitor must sign in.
+| `SOURCE.account`, `signIn`, `signOut`, `access` | Who is signed in, and the access list for the owner |
 
-Today the file serves the fictive sample. Its dates move with the current day.
+`onError` receives `{ code: 'signin' }` when the visitor must sign in, `{ code: 'denied' }` when their address is not authorised.
+
+With an empty `site/js/config.js`, the file serves the fictive sample, whose dates move with the current day. Otherwise it reads the database.
+
+## The database
+
+One PostgreSQL on Supabase, described by `supabase/migrations/`.
+
+| Object | Role |
+| --- | --- |
+| `public.documents` | The project, one row per document. Authorised people read it, nobody writes it from the site |
+| `private.members` | Access list: one owner, and readers |
+| `private.changes` | Every change, old and new value |
+| `access_me`, `access_list`, `access_add`, `access_remove` | The only functions the site can call |
+| `private.export`, `private.restore` | Backup, and restore into an empty database |
+
+`tests/database.test.mjs` runs the migration on a real PostgreSQL in memory and checks each refusal. Setup and backups: [operations](OPERATIONS.md).
 
 ## What comes next
 
-These parts are planned, not built:
-
-- a database with accounts and read-only access for the team;
-- publication of `site/` on GitHub Pages;
-- a separate, limited way to write updates.
+A separate, limited way to write updates. Until then, only the database administrator can.
 
 ## Choices
 
 - **One project.** No project list, on purpose.
-- **Read only.** Updates arrive in the database, never through the page.
+- **Read only.** Updates arrive in the database, never through the page. The access list is the one exception, for the owner.
 - **Everything is computed in the page.** Progress and mission states are never stored, so they cannot disagree with the features.
 - **Hash addresses** (`#gantt`, `#f-RES-1`), because GitHub Pages serves only real files.
