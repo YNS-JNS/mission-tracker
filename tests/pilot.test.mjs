@@ -108,6 +108,16 @@ test('reopening something finished needs a reason, which stays with the former d
   const v = await version('features/CAT-2'), op = (target, status, reason) => ({ do: 'change', target, version: v, set: { status }, reason }), task = op('features/CAT-2/tasks/index', 'a_faire', 'Index incomplet');
   await refused(write([task]), /finished, but this task is not: index/); await write([task, op('features/CAT-2', 'en_cours', 'Index à refaire')]); const f = (await doc('features/CAT-2')).data; assert.equal(f.tasks.index.reopened[0].reason, 'Index incomplet'); assert.equal(f.reopened[0].reason, 'Index à refaire');
 });
+test('a comment is dated by the database, added to the others, and never changed', async () => {
+  const say = async (target, comment, more) => write([{ do: 'change', target, version: await version(target.split('/').slice(0, 2).join('/')), comment, ...more }]), was = (await doc('features/RES-2')).data;
+  await say('features/RES-2', 'Premier'); await say('features/RES-2', 'Second\nsur deux lignes', { set: { priority: 'haute' } }); const { comments, priority, ...rest } = (await doc('features/RES-2')).data;
+  assert.deepEqual(comments.map(c => c.text), ['Premier', 'Second\nsur deux lignes']); for (const c of comments) { assert.deepEqual(Object.keys(c).sort(), ['at', 'text']); assert.match(c.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/); } assert.equal(priority, 'haute'); delete was.priority; assert.deepEqual(rest, was);
+  for (const t of ['missions/m03', 'features/CAT-1', 'features/RES-1/tasks/annuler', ...['decisions/items/DEC-1', 'gates/items/G1/conditions/' + Object.keys((await doc('registers/gates')).data.items.G1.conditions)[0], 'tests/items/T-01', 'risks/items/R-1', 'lots/items/L1'].map(x => 'registers/' + x)]) { const r = await say(t, 'Remarque'); assert.equal(r.operations[0].changes.comments.to.at(-1).text, 'Remarque', t); }
+  for (const bad of ['', '  ', 5, null, {}, 'x'.repeat(2001)]) await refused(say('features/RES-2', bad), /2000 characters/, 'PT422'); await refused(say('meta/state', 'x'), /on an item/, 'PT422');
+  for (const v of [[], null, [{ at: DAY, text: 'faux' }]]) await refused(write([await change('features/RES-2', { comments: v })]), /comments/); assert.equal((await doc('features/RES-2')).data.comments.length, 2);
+  const b = await everything(); assert.equal((await write([{ do: 'change', target: 'features/RES-2', version: await version('features/RES-2'), comment: 'Essai' }], null, true)).written, false); assert.equal(await everything(), b);
+  await refused(write([{ do: 'change', target: 'features/RES-2', version: await version('features/RES-2'), comment: 'x' }], null, false, ['reader']), /pilot only/, '42501');
+});
 test('a mission stays finished only with all its features', async () => refused(write([await change('features/CPT-2', { status: 'en_cours' }, { reason: 'x' })]), /this feature is not: CPT-2/));
 test('work that starts needs its start date, without blocking what already lacks it', async () => {
   for (const status of ['en_cours', 'a_valider']) await refused(write([await change('features/RES-2', { status })]), /needs its start date/, 'PT422'); await refused(write([await change('features/RES-2', { status: 'en_cours', startedAt: LATER })]), /not valid/);

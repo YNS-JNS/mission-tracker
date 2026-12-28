@@ -41,6 +41,7 @@ Lots, gates, decisions, tests, risks and rules keep their own names: Jira has no
 - **Proof:** `type` (`pr`, `commit`, `test`, `validation`), `ref`, `date`, `note`.
 - **Blocked:** `reason`, `by` (ids), `since`.
 - **Reopened:** a list of `at`, `reason`, `finishedAt` (the former end). Written by the database each time a finished feature or task is reopened, never edited.
+- **Comments,** on any item: a list of `at` (written by the database) and `text`. `pilot_write` can only add one. `notes` stays the lasting explanation, which can be rewritten.
 - **Lot:** `title`, `order`, `plannedStart`, `plannedEnd`, or `plannedText` when no day is known. The record is optional: a lot exists as soon as a feature or a task names it in `lot`.
 - **Rule:** `title`, `text`, `order`. Shown as it is on the page of the project's rules.
 - **Milestone:** `date`, `label`, `done`. It can be moved or reached, never removed or renamed.
@@ -68,6 +69,7 @@ Lots, gates, decisions, tests, risks and rules keep their own names: Jira has no
 - **Late** = target day passed and not finished.
 - **Risk level** = probability × impact, from 1 to 9. From 6, the risk is high.
 - **Gate** = ready when every condition is met, open once the owner has said so: every condition is then `franchie`, with its date. Blocked as soon as one condition is blocked.
+- **Pace** = tickets finished each week, from Monday, over eight weeks. A feature with tasks counts through its tasks, never twice. The average leaves out the current week. The average duration, first and last day included, appears from five finished tickets with both dates.
 - **Lot** = the features and tasks that name it. Its progress counts them one by one, so it differs from the progress of the project, which weighs the missions.
 - **Departure** = what an open feature or task waits for, computed from `deps` and `blocked.by`. Without `deps`, a task follows its feature and a feature follows the missions its mission depends on. *Possible*: everything is met. *Waiting*: something is not, or the item, its feature or its mission is blocked. *Unknown*: nothing says what it needs.
 - **What meets a dependency:** a finished feature, task or mission, a decision taken or carried out, an open gate, a passed test, a lot with all its other work finished. An unknown id or a risk holds nothing.

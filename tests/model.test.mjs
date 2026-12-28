@@ -83,6 +83,13 @@ test('this week goes from today to six days later, and shows each thing once', (
   assert.ok(flows(copy(), '2026-01-16')[0].week.due.some(x => x.href === '#f-RES-1')); assert.deepEqual(W.doing.map(x => x.id), ['RES-1', 'avis']); const all = [...W.doing, ...W.possible]; assert.equal(new Set(all).size, all.length); assert.ok(!all.some(x => x.done));
   const late = flows(copy(), '2026-01-31')[0].week.late; assert.ok(late.some(x => x.type === 'Porte' && x.sub === 'G1, 1 condition à remplir')); assert.ok(late.some(x => x.type === 'Objectif')); assert.ok(late.some(x => x.type === 'Epic'));
 });
+test('pace: each finished ticket once, on its week, and an average without the current week', () => {
+  const R = P.pace; assert.deepEqual(R.weeks.map(w => [w.from, w.done, w.now]), [['2025-12-08', 2, false], ['2025-12-15', 1, false], ['2025-12-22', 0, false], ['2025-12-29', 1, false], ['2026-01-05', 1, false], ['2026-01-12', 1, true]]);
+  assert.equal(R.perWeek, 1); assert.equal(R.timed, 5); assert.equal(R.days, 8, 'first and last day included: 8, 5, 5, 11, 11');
+  const r = copy(); delete r.features['CAT-1'].startedAt; const Q = M.build(r, TODAY).pace; assert.equal(Q.days, null, 'four are not enough'); assert.equal(Q.timed, 4); assert.equal(M.build(r, '2026-06-15').pace.weeks.length, 8);
+  assert.deepEqual(M.build({}, TODAY).pace, { weeks: [], whole: 0, perWeek: null, timed: 0, days: null }); r.features['CAT-1'].finishedAt = '2026-02-20'; assert.equal(M.build(r, TODAY).pace.weeks.at(-1).from, '2026-01-12', 'a date in the future is not counted');
+});
+test('comments are found by the search', () => { assert.equal(M.search(P, 'second fournisseur')[0].href, '#d-DEC-2'); assert.ok(M.search(P, 'relu par l’accueil').some(x => x.href === '#f-RES-1')); });
 test('empty database', () => { const Q = M.build({}, TODAY); assert.equal(Q.percent, 0); assert.equal(Q.missions.length, 0); });
 test('search: exact id first, accents ignored', () => {
   assert.equal(M.search(P, 'dec-2')[0].href, '#d-DEC-2'); assert.ok(M.search(P, 'RESERVER').length); assert.equal(M.search(P, 'zzzz').length, 0);

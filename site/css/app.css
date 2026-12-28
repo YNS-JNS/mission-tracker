@@ -127,6 +127,12 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .chg{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;padding:11px 0;border-top:1px solid var(--hairline);color:var(--ink)}.chg .kv{margin-top:2px}.chg:first-child{border:0}
 .side-panel .chg{grid-template-columns:minmax(0,1fr)}
 @media(max-width:760px){.chg{grid-template-columns:minmax(0,1fr)}.misj{padding-left:12px!important}}
+/* Commentaires et rythme */
+.cmt{padding:10px 0;border-top:1px solid var(--hairline)}h2+.cmt,.row+.cmt{margin-top:8px}.cmt .mt-meta{display:block;margin-bottom:3px}td .cmt:first-child{border:0;padding-top:0}
+.misj .cmt:last-of-type{margin-bottom:10px}
+.pace{display:flex;align-items:flex-end;gap:10px;max-width:560px}.pace>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;color:var(--ink-muted);white-space:nowrap}
+.pace b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.pace i{width:100%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--fill-done)}.pace i[data-now]{opacity:.45}
+@media(max-width:760px){.pace{gap:5px}.pace span{font-size:11px}}
 /* Micro-animations : courtes, jamais sur une mise à jour en direct (voir « motion » dans app.js) */
 .mt-button,.mt-nav a,.mt-nav button,.mt-segmented button,.mt-tabs a,.searchbtn,.iconbtn,.card,.gate,.proofs a,.dr,.mis,.mis summary,.gn a,.matrix a,.pick button,#bottom>*,.th{transition:background-color .14s,border-color .14s,color .14s,opacity .14s,transform .14s}
 .card:hover,.gate:hover{transform:translateY(-1px)}.mt-button:active,.iconbtn:active,.mt-segmented button:active,#bottom>:active{transform:scale(.97)}

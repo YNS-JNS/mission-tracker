@@ -3,7 +3,7 @@
 // verifies it and decides. See the last pilot_write in supabase/migrations/ for what can be written.
 // Answers both ways of speaking MCP over HTTP: with a handshake (2025 versions) and without (2026-07-28).
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
-const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.2.0' }, META = 'io.modelcontextprotocol/';
+const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.3.0' }, META = 'io.modelcontextprotocol/';
 const ORIGINS = ['https://claude.ai', 'https://claude.com']; // a browser page from anywhere else is refused
 const MAX_BODY = 300_000, WAIT = 8000, PART = '[A-Za-z0-9][A-Za-z0-9._-]{0,79}';
 const INSTRUCTIONS = `One project, updated only through update_project; the team reads it on a site.
@@ -23,7 +23,8 @@ const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days canno
 - meta/state (change only): sheet {done, total, at}, milestones: the whole list of {date, label, done}; none can be removed or renamed.
 A gate is open when all its conditions are franchie, once the owner has said so; remplie only means ready.
 Finished needs its date and a proof; a feature needs all its tasks finished, a mission all its features. A blocked item cannot be finished.
-Work that starts (en_cours, a_valider) needs its startedAt. Reopening a finished feature or task needs a reason, given beside set: its finishedAt is then removed, and the reason stays on the item, in reopened.`;
+Work that starts (en_cours, a_valider) needs its startedAt. Reopening a finished feature or task needs a reason, given beside set: its finishedAt is then removed, and the reason stays on the item, in reopened.
+A comment is given beside set, or alone, on any item but meta/state. The database dates it and keeps it in comments: it is never changed nor removed. Use it for what happened or was said; notes stays the lasting explanation.`;
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const text = description => ({ type: 'string', description }), choice = (...values) => ({ type: 'string', enum: values });
 const UPDATE = object({
@@ -33,6 +34,7 @@ const UPDATE = object({
     version: { type: 'integer', description: 'The version given by read_items. Required for a change.' },
     set: { type: 'object', description: 'Only the fields to write. null removes a field.' },
     reason: text('Why a finished feature or task is reopened, one line in French. Only then, and required then.'),
+    comment: text('A dated remark added to the item, in French, 2000 characters at most. It can be sent without set.'),
     proofs: { type: 'array', description: 'Proofs to add to those of a feature or a task.', items: object({ type: choice('pr', 'commit', 'test', 'validation'), ref: text('number of the pull request, full commit id, or short name'), date: text('YYYY-MM-DD'), note: text('one line') }, ['type', 'ref']) },
   }, ['do', 'target']) },
   event: { ...object({
@@ -44,6 +46,7 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 const KINDS = ['missions', 'features', 'tasks', 'decisions', 'conditions', 'tests', 'risks', 'lots', 'rules', 'history'];
 export const TOOLS = [
   { name: 'read_project', title: 'Lire l’état du projet', description: 'Progress, missions, work under way, blocked items and the last events.', inputSchema: object({}), annotations: READ },
+  { name: 'read_week', title: 'Lire la semaine', description: 'For the weekly message: what happened in the last seven days, what is late, what is due from today to six days later, what is under way and what is blocked.', inputSchema: object({}), annotations: READ },
   { name: 'list_items', title: 'Lister des éléments', description: 'Target, title and status of every item of one kind. For the history: the last 100 events.', inputSchema: object({ kind: choice(...KINDS), open_only: { type: 'boolean', description: 'Leave out what is finished, decided, met, passed or closed.' } }, ['kind']), annotations: READ },
   { name: 'read_items', title: 'Lire des éléments', description: 'The full content of up to 30 items, each with the version needed to change it. Targets are written as in update_project.', inputSchema: object({ targets: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' } } }, ['targets']), annotations: READ },
   { name: 'try_update', title: 'Essayer une mise à jour', description: 'Checks an update and shows what would change, without writing anything. Same arguments as update_project.', inputSchema: UPDATE, annotations: READ },
@@ -86,6 +89,21 @@ const RUN = {
     const items = work(features);
     return { project: meta.project, progress: size ? Math.round(100 * points / size) + ' %' : '0 %', missions, underWay: items.filter(i => ['prete', 'en_cours', 'a_valider'].includes(i.status)).map(line), blocked: items.filter(i => i.blocked).map(line), lastEvents: events.map(e => e.data), sheet: meta.sheet };
   },
+  async read_week(_, db, now) { // the same rules as the page of the week, in site/js/model.js
+    const day = n => new Date(now.getTime() + n * 864e5).toISOString().slice(0, 10), today = day(0), to = day(6), from = day(-6);
+    const [rows, events] = await Promise.all([db.rows('select=collection,id,data&or=(collection.in.(missions,features),and(collection.eq.registers,id.eq.decisions),and(collection.eq.registers,id.eq.gates),and(collection.eq.meta,id.eq.state))'), db.rows('select=data&collection=eq.history&order=data->>at.desc&limit=200')]);
+    const one = (c, id) => rows.find(r => r.collection === c && r.id === id)?.data || {}, items = work(rows.filter(r => r.collection === 'features').sort(byOrder)), open = items.filter(i => i.status !== 'terminee'), dated = [];
+    const put = (date, type, target, title) => { if (/^\d{4}-\d\d-\d\d$/.test(date || '') && date <= to) dated.push({ day: date, type, target, title }); };
+    for (const i of open) put(i.targetEnd, i.target.includes('/tasks/') ? 'Sous-tâche' : 'Story', i.target, i.title);
+    const missions = rows.filter(r => r.collection === 'missions').sort(byOrder), held = missions.filter(m => m.data.blocked && !m.data.finishedAt);
+    for (const { id, data: m } of missions) { const mine = items.filter(i => i.mission === id); if (!mine.length || mine.some(i => i.status !== 'terminee')) put(m.targetEnd, 'Epic', 'missions/' + id, m.title); }
+    for (const [id, d] of list(one('registers', 'decisions').items)) if (['a_decider', 'non_arbitree', 'a_realiser', 'en_cours'].includes(d.status)) put(d.dueDate, d.decisionRow || !(d.actionRow || d.actionTitle) ? 'Décision' : 'Action', 'registers/decisions/items/' + id, d.actionTitle || d.title);
+    for (const [id, g] of list(one('registers', 'gates').items)) for (const date of new Set(list(g.conditions).filter(([, c]) => !['remplie', 'franchie'].includes(c.status)).map(([, c]) => c.targetDate))) put(date, 'Porte', 'registers/gates/items/' + id, `${id} : ${g.title}`);
+    for (const m of one('meta', 'state').milestones || []) if (!m.done) put(m.date, 'Objectif', 'meta/state', m.label);
+    dated.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    return { from, today, to, events: events.map(e => e.data).filter(e => e.at.slice(0, 10) >= from).reverse(), late: dated.filter(x => x.day < today), due: dated.filter(x => x.day >= today), underWay: open.filter(i => !i.blocked && ['en_cours', 'a_valider'].includes(i.status)).map(line),
+      blocked: [...held.map(m => ({ target: 'missions/' + m.id, title: m.data.title, blocked: m.data.blocked.reason })), ...open.filter(i => i.blocked).map(line)] };
+  },
   async list_items({ kind, open_only }, db) {
     if (!KINDS.includes(kind)) throw new Refusal('kind must be one of: ' + KINDS.join(', '));
     if (kind === 'history') return (await db.rows('select=data&collection=eq.history&order=data->>at.desc&limit=100')).map(r => r.data);
@@ -111,7 +129,7 @@ const RUN = {
   update_project: (args, db) => db.call('pilot_write', { operations: args.operations, event: args.event ?? null, dry: false }, true),
 };
 
-export function handler({ url, key, fetch = globalThis.fetch, log = console.log }) {
+export function handler({ url, key, fetch = globalThis.fetch, log = console.log, now = () => new Date() }) {
   const here = url + '/functions/v1/pilot', metadata = here + '/.well-known/oauth-protected-resource';
   const reply = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { ...(body !== undefined && { 'content-type': 'application/json' }), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
   const failure = (status, id, code, message, data) => reply(status, { jsonrpc: '2.0', ...(id !== undefined && { id }), error: { code, message, ...(data && { data }) } });
@@ -154,7 +172,7 @@ export function handler({ url, key, fetch = globalThis.fetch, log = console.log 
       if (method !== 'tools/call') return failure(modern ? 404 : 200, id, -32601, 'Method not found');
       if (!Object.hasOwn(RUN, params.name)) return failure(modern ? 400 : 200, id, -32602, 'Unknown tool');
       note.tool = params.name;
-      try { const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {}; return done({ content: [{ type: 'text', text: JSON.stringify(await RUN[params.name](args, db)) }], isError: false }); }
+      try { const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {}; return done({ content: [{ type: 'text', text: JSON.stringify(await RUN[params.name](args, db, now())) }], isError: false }); }
       catch (e) { if (!(e instanceof Refusal)) throw e; note.refused = true; return done({ content: [{ type: 'text', text: e.message }], isError: true }); }
     } catch (e) {
       if (e instanceof SignIn) return signIn(true);

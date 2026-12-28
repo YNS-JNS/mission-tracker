@@ -25,6 +25,7 @@
     tasks: ['a_faire', 'prete', 'en_cours', 'a_valider', 'bloquee', 'terminee'], decisions: ['a_decider', 'non_arbitree', 'a_realiser', 'en_cours', 'peut_attendre', 'decidee', 'realisee'],
     actions: ['a_decider', 'a_realiser', 'en_cours', 'peut_attendre', 'decidee', 'realisee'], tests: ['specifie', 'implemente', 'execute', 'reussi', 'echoue'], risks: ['ouvert', 'surveille', 'survenu', 'ferme'], conditions: ['a_remplir', 'en_cours', 'bloquee', 'remplie', 'franchie'],
   };
+  const ENOUGH = 5; // finished items with both dates, before an average duration means something
   /** Statuses in use, with their number, in the order of the work. */
   const spread = (states, flow) => [...new Set([...flow, ...states])].map(k => [k, states.filter(s => s === k).length]).filter(x => x[1]);
   const num = x => (Number.isFinite(+x) ? +x : 0);
@@ -177,13 +178,19 @@
     const week = { from: today, to: last, late: dated.filter(x => x.late), due: dated.filter(x => !x.late), doing: openWorks.filter(x => x.flow === 'en_cours'),
       possible: openWorks.filter(x => x.flow === 'possible').sort((a, b) => b.awaited - a.awaited || (b.priority === 'haute') - (a.priority === 'haute')), check: openWorks.filter(x => x.unlocked || x.clashes.length) };
 
+    // pace: what was finished each week, from Monday. A feature with tasks is counted through its tasks, never twice.
+    const ended = features.flatMap(f => (f.tasks.length ? f.tasks : [f])).filter(x => x.done && isDay(x.finishedAt) && x.finishedAt <= today), monday = d => addDays(d, -((toDate(d).getDay() + 6) % 7)), firstEnd = ended.map(x => x.finishedAt).sort()[0], weeks = [];
+    if (firstEnd) for (let a = monday(today); a >= monday(firstEnd) && weeks.length < 8; a = addDays(a, -7)) weeks.unshift({ from: a, to: addDays(a, 6), done: ended.filter(x => monday(x.finishedAt) === a).length, now: a === monday(today) });
+    const whole = weeks.filter(w => !w.now), timed = ended.filter(x => isDay(x.startedAt) && x.startedAt <= x.finishedAt), mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+    const pace = { weeks, whole: whole.length, perWeek: mean(whole.map(w => w.done)), timed: timed.length, days: timed.length >= ENOUGH ? mean(timed.map(x => daysBetween(x.startedAt, x.finishedAt) + 1)) : null };
+
     // reverse links
     const usedBy = {}; const use = (from, to) => { (usedBy[to] = usedBy[to] || []).includes(from) || usedBy[to].push(from); };
     for (const f of features) for (const it of [f, ...f.tasks]) { (it.deps || []).forEach(x => use(it.id, x)); (it.testIds || []).forEach(x => use(it.id, x)); ((it.blocked || {}).by || []).forEach(x => use(it.id, x)); }
     for (const d of decisions) (d.unlockIds || []).forEach(x => use(d.id, x));
     for (const r of risks) (r.links || []).forEach(x => use(r.id, x));
 
-    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, signals, index, usedBy, updatedAt };
+    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, pace, signals, index, usedBy, updatedAt };
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
@@ -193,16 +200,17 @@
     if (!P.docs) {
       const doc = (kind, icon, id, title, sub, href, state, ...more) => ({ kind, icon, title, sub, href, state, id: fold(id), t: fold(title), all: fold([id, title, sub, ...more].join(' ')) });
       const M = f => (f.missionRef ? `Epic ${f.missionRef.order}` : '');
-      const body = f => [f.description, f.summary, f.notes, f.lot, f.sourceId, f.originalTitle, f.acceptance, f.references, (f.proofs || []).map(p => `${p.type} ${p.ref} ${p.note || ''}`).join(' ')].join(' ');
+      const said = x => (x.comments || []).map(c => c.text).join(' ');
+      const body = f => [f.description, f.summary, f.notes, f.lot, f.sourceId, f.originalTitle, f.acceptance, f.references, (f.proofs || []).map(p => `${p.type} ${p.ref} ${p.note || ''}`).join(' '), said(f)].join(' ');
       P.docs = [
-        ...P.missions.map(m => doc('Epics et Stories', 'road', 'epic ' + m.order, m.title, `Epic ${m.order}`, '#mission-' + m.order, m.state, m.objective, m.short, 'mission')),
+        ...P.missions.map(m => doc('Epics et Stories', 'road', 'epic ' + m.order, m.title, `Epic ${m.order}`, '#mission-' + m.order, m.state, m.objective, m.short, said(m), 'mission')),
         ...P.features.flatMap(f => [doc('Epics et Stories', 'list', f.id, f.title, [M(f), f.sourceId].filter(Boolean).join(', '), '#f-' + f.id, f.state, body(f)),
           ...f.tasks.map(t => doc('Sous-tâches', 'list', t.id, t.title, [f.title, t.sourceId].filter(Boolean).join(', '), '#f-' + f.id, t.state, body(t)))]),
-        ...P.decisions.map(d => doc('Décisions et actions', 'dec', d.id, d.actionTitle || d.title, d.id, '#d-' + d.id, d.status, d.title, d.notes, d.actionDescription, d.actionNotes, d.lots, d.unlocks)),
-        ...P.gates.flatMap(g => [doc('Portes', 'gate', g.id, `${g.id} : ${g.title}`, `${g.filled} sur ${g.total} remplies`, '#g-' + g.id, g.state, 'porte'), ...g.conditions.map(c => doc('Portes', 'gate', c.id, c.title, `Condition de ${g.id}`, '#g-' + g.id, c.status, c.expectedProof, c.notes))]),
-        ...P.tests.map(t => doc('Tests', 'test', t.id, t.title, `${t.id}, ${t.level}`, '#t-' + t.id, t.status, t.criteria, t.proof, t.notes, t.lots)),
-        ...P.risks.map(r => doc('Risques', 'risk', r.id, r.title, `${r.id}, niveau ${r.level}`, '#r-' + r.id, '', r.mitigation, r.notes)),
-        ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminés`, '#l-' + l.id, '', l.notes)),
+        ...P.decisions.map(d => doc('Décisions et actions', 'dec', d.id, d.actionTitle || d.title, d.id, '#d-' + d.id, d.status, d.title, d.notes, d.actionDescription, d.actionNotes, d.lots, d.unlocks, said(d))),
+        ...P.gates.flatMap(g => [doc('Portes', 'gate', g.id, `${g.id} : ${g.title}`, `${g.filled} sur ${g.total} remplies`, '#g-' + g.id, g.state, 'porte'), ...g.conditions.map(c => doc('Portes', 'gate', c.id, c.title, `Condition de ${g.id}`, '#g-' + g.id, c.status, c.expectedProof, c.notes, said(c)))]),
+        ...P.tests.map(t => doc('Tests', 'test', t.id, t.title, `${t.id}, ${t.level}`, '#t-' + t.id, t.status, t.criteria, t.proof, t.notes, t.lots, said(t))),
+        ...P.risks.map(r => doc('Risques', 'risk', r.id, r.title, `${r.id}, niveau ${r.level}`, '#r-' + r.id, '', r.mitigation, r.notes, said(r))),
+        ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminés`, '#l-' + l.id, '', l.notes, said(l))),
         ...P.rules.map(r => doc('Règles du projet', 'rules', r.id, r.title, 'Règle', '#regles', '', r.text)),
         ...P.history.map(h => doc('Activité', 'hist', '', h.text, KINDS[h.kind] || '', h.item && P.index[h.item] ? '#f-' + h.item : '#historique', '', h.at)),
       ];
@@ -215,6 +223,6 @@
     }).filter(Boolean).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.d);
   }
 
-  const MODEL = { STATUS, FLOW, KINDS, PRIORITY, build, search, fold, isoDay, isDay, toDate, addDays, daysBetween };
+  const MODEL = { ENOUGH, STATUS, FLOW, KINDS, PRIORITY, build, search, fold, isoDay, isDay, toDate, addDays, daysBetween };
   if (typeof module !== 'undefined' && module.exports) module.exports = MODEL; else root.MODEL = MODEL;
 })(typeof window === 'undefined' ? globalThis : window);

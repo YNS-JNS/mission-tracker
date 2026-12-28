@@ -53,6 +53,14 @@ test('listing and reading items', async () => {
   assert.deepEqual((await call('read_items', { targets: ['features/NOPE', 'features/RES-1/tasks/constructor'] })).data.map(x => x.missing), [true, true]);
   for (const bad of ['history/x', 'originals/roadmap', 'features/a"),(id', 'features/RES-1/proofs/0', '../members', 5, null]) assert.equal((await call('read_items', { targets: [bad] })).error, true, String(bad)); assert.equal((await call('read_items', {})).error, true);
 });
+test('the week is the one of the site', async () => {
+  const build = createRequire(import.meta.url)('../site/js/model.js').build, sample = JSON.parse(await readFile(new URL('../site/demo/project.json', import.meta.url), 'utf8'));
+  for (const day of ['2026-01-15', '2026-01-24', '2026-01-31', '2026-03-01']) {
+    const at = handler({ url: URL_, key: 'sb_publishable_test', fetch: base.fetch, log() {}, now: () => new Date(day + 'T10:00:00Z') }), r = await at(new Request('http://edge/pilot', { method: 'POST', headers: { authorization: 'Bearer ' + good, 'content-type': 'application/json' }, body: JSON.stringify(rpc('tools/call', { name: 'read_week', arguments: {} })) }));
+    const W = JSON.parse((await r.json()).result.content[0].text), S = build(sample, day).week, key = L => L.map(x => `${x.day} ${x.type} ${x.title}`.replace(/ G\d : /, ' ')).sort(); assert.deepEqual([W.today, W.to], [S.from, S.to]); assert.deepEqual(key(W.late), key(S.late), day); assert.deepEqual(key(W.due), key(S.due), day); assert.deepEqual(W.underWay.map(x => x.title), S.doing.map(x => x.title));
+    assert.ok(W.blocked.length && W.blocked.every(x => x.blocked)); assert.ok(W.events.every(e => e.at.slice(0, 10) >= W.from)); if (day === '2026-01-15') { assert.ok(W.events.length); assert.ok(W.events[0].at <= W.events.at(-1).at); assert.ok(W.late.length && W.due.length); }
+  }
+});
 test('a whole update: read, try, write, and refuse to write it twice', async () => {
   const read = async () => (await call('read_items', { targets: ['features/RES-2'] })).data[0], was = await read();
   const args = { operations: [{ do: 'change', target: 'features/RES-2', version: was.version, set: { status: 'terminee', finishedAt: DAY }, proofs: [{ type: 'pr', ref: '12' }] }], event: { kind: 'terminee', text: 'Essai livré', mission: 'm03', item: 'RES-2' } };

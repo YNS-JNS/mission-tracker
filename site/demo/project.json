@@ -137,6 +137,7 @@
      "title": "Index de recherche",
      "order": 1,
      "status": "terminee",
+     "startedAt": "2025-12-08",
      "finishedAt": "2025-12-12",
      "proofs": [
       {
@@ -150,6 +151,7 @@
      "title": "Recherche sans accents",
      "order": 2,
      "status": "terminee",
+     "startedAt": "2025-12-15",
      "finishedAt": "2025-12-19",
      "proofs": [
       {
@@ -245,14 +247,30 @@
        "note": "pas encore fusionnée"
       }
      ],
-     "startedAt": "2026-01-12"
+     "startedAt": "2026-01-12",
+     "comments": [
+      {
+       "at": "2026-01-14T10:05:00Z",
+       "text": "Le texte de l’avis a été relu par l’accueil."
+      }
+     ]
     },
     "annuler": {
      "title": "Annuler une réservation",
      "order": 3,
      "status": "prete"
     }
-   }
+   },
+   "comments": [
+    {
+     "at": "2026-01-12T09:15:00Z",
+     "text": "Les lecteurs demandent un message quand le livre est mis de côté."
+    },
+    {
+     "at": "2026-01-14T16:40:00Z",
+     "text": "Accord de l’accueil : le livre reste réservé sept jours.\nLa règle est décrite dans DEC-3."
+    }
+   ]
   },
   "RES-2": {
    "title": "Retrait au comptoir",
@@ -405,7 +423,13 @@
      ],
      "unlocks": "BOR-1",
      "notes": "Deux modèles sont à comparer.",
-     "decisionRow": 5
+     "decisionRow": 5,
+     "comments": [
+      {
+       "at": "2026-01-13T14:20:00Z",
+       "text": "Le second fournisseur a envoyé son devis."
+      }
+     ]
     },
     "DEC-3": {
      "order": 3,
