@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-let site, browser; const PAGES = ['tableau', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
+let site, browser; const PAGES = ['tableau', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'lots', 'regles', 'l-L3', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
 before(async () => { site = await serve(); browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); });
 after(async () => { await browser?.close(); site?.close(); });
 async function open(hash = '', opt = {}, prepare) {
@@ -46,10 +46,32 @@ test('CSV and PDF exports', async () => {
   await s.page.evaluate(() => { location.hash = 'comptes-rendus'; }); assert.equal((await save('pdf-report')).subarray(0, 5).toString(), '%PDF-');
   assert.deepEqual(s.problems, []); await s.close();
 });
+test('lots: the table, one lot, and its export', async () => {
+  const s = await open('lots'); assert.match(await s.text(), /4 éléments terminés sur 10, soit 40 %/); assert.match(await s.text(), /Selon la porte G1/); assert.match(await s.text(), /Lots ajoutés en cours de route/); assert.deepEqual(await s.page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(x => x.id); return ids.filter((x, i) => ids.indexOf(x) !== i); }), []);
+  const [d] = await Promise.all([s.page.waitForEvent('download'), s.page.click('[data-act=csv-lots]')]); assert.equal((await readFile(await d.path())).toString('utf8').trim().split('\r\n').length, 1 + 5);
+  await s.page.click('#main a[href="#l-L3"]'); await s.page.waitForSelector('text=Lot L3 : Réservation en ligne'); assert.match(await s.text(), /Attendu par/); assert.deepEqual(s.problems, []); await s.close();
+});
+test('registers: filter by word and by choice, clear, and export what is shown', async () => {
+  const s = await open('risques'), rows = () => s.page.locator('.mt-table tbody tr').count(); assert.equal(await rows(), 3);
+  await s.page.fill('#risques-texte', 'reseau'); assert.equal(await rows(), 1); assert.equal(await s.page.evaluate(() => document.activeElement.id), 'risques-texte');
+  const [d] = await Promise.all([s.page.waitForEvent('download'), s.page.click('[data-act=csv-risks]')]); assert.equal((await readFile(await d.path())).toString('utf8').trim().split('\r\n').length, 2);
+  await s.page.click('[data-act=clear-risques]'); assert.equal(await rows(), 3); await s.page.selectOption('#risques-responsable', 'Accueil'); assert.equal(await rows(), 1);
+  await s.page.evaluate(() => { location.hash = 'decisions'; }); await s.page.selectOption('#decisions-lot', 'L4'); assert.equal(await s.page.locator('.dr').count(), 1);
+  await s.page.evaluate(() => { location.hash = 'd-DEC-1'; }); await s.page.waitForFunction(() => document.querySelectorAll('.dr').length > 1); // a link to a hidden item shows it
+  await s.page.evaluate(() => { location.hash = 'tests'; }); await s.page.fill('#tests-texte', 'zzz'); assert.match(await s.text(), /Aucun test avec ces filtres/); assert.deepEqual(s.problems, []); await s.close();
+});
+test('a column sorts up, then down, then goes back', async () => {
+  const s = await open('risques'), first = () => s.page.locator('.mt-table tbody tr th a').first().innerText(), was = await first(), sort = () => s.page.click('#sort-risques-3'), state = () => s.page.getAttribute('.mt-table th:nth-child(4)', 'aria-sort');
+  await sort(); assert.equal(await state(), 'ascending'); assert.notEqual(await first(), was); assert.equal(await s.page.evaluate(() => document.activeElement.id), 'sort-risques-3'); await sort(); assert.equal(await state(), 'descending'); assert.equal(await first(), was); await sort(); assert.equal(await state(), 'none'); await s.close();
+});
 test('an original row opens', async () => { const s = await open('d-DEC-2'); await s.page.locator('details.orig summary').first().click(); await s.page.waitForFunction(() => /Deux modèles/.test(document.querySelector('.orig-body').innerText)); await s.close(); });
+test('with a final copy, the original row comes from it', async () => {
+  const s = await open('d-DEC-2', {}, page => page.route('**/project.json', async r => { const d = await (await r.fetch()).json(); d.meta.finalCopy = '2026-01-14'; for (const k of Object.keys(d.originals)) { d.originals['final-' + k] = structuredClone(d.originals[k]); for (const row of Object.values(d.originals['final-' + k].rows)) row[1] = 'Seconde copie'; } await r.fulfill({ json: d }); }));
+  await s.page.locator('details.orig summary').first().click(); await s.page.waitForFunction(() => /Seconde copie/.test(document.querySelector('.orig-body').innerText)); assert.deepEqual(s.problems, []); await s.close();
+});
 test('hostile text stays text', async () => {
   const s = await open('', {}, page => page.route('**/project.json', async r => { const d = await (await r.fetch()).json(), x = '<img src=x onerror="window.hacked=1">';
-    Object.values(d.features).forEach(f => { f.title = x; f.summary = x; f.lot = x; (f.proofs || []).forEach(p => { p.ref = '"' + x; }); }); d.meta.project = x; d.missions.m03.title = x; d.history['h-8'].text = x; await r.fulfill({ json: d }); }));
+    Object.values(d.features).forEach(f => { f.title = x; f.summary = x; f.lot = x; f.priority = 'haute'; (f.proofs || []).forEach(p => { p.ref = '"' + x; }); }); d.meta.project = x; d.missions.m03.title = x; d.history['h-8'].text = x; for (const r of ['lots', 'rules', 'risks']) Object.values(d.registers[r].items).forEach(i => { i.title = i.text = i.notes = i.ownerRole = i.plannedText = x; }); await r.fulfill({ json: d }); }));
   for (const p of PAGES) { await s.page.evaluate(h => { location.hash = h; }, p); await s.page.waitForTimeout(40); }
   assert.equal(await s.page.evaluate(() => window.hacked), undefined); assert.equal(await s.page.locator('img').count(), 0); await s.close();
 });

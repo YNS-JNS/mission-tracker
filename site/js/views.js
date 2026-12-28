@@ -1,7 +1,7 @@
 // Mission Tracker, views: each function turns the project P into HTML. Every value goes through h`` and is escaped.
 (function () {
   'use strict';
-  const { STATUS, KINDS, PRIORITY, toDate, isDay, isoDay, addDays, daysBetween, fold } = window.MODEL;
+  const { STATUS, FLOW, KINDS, PRIORITY, toDate, isDay, isoDay, addDays, daysBetween, fold } = window.MODEL;
 
   // ---------- safe HTML
   class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -39,16 +39,25 @@
   const seg = (on, name, opts) => h`<div class="mt-segmented" role="group">${opts.map(([k, l]) => h`<button type="button" data-set="${name}" data-value="${k}" aria-pressed="${String(k === on)}">${l}</button>`)}</div>`;
   const tabs = (on, name, opts) => h`<div class="mt-tabs">${opts.map(([k, l, c]) => h`<a href="#" role="button" data-set="${name}" data-value="${k}"${k === on ? new Raw(' aria-current="true"') : ''}>${l}${c == null ? '' : ' ' + c}</a>`)}</div>`;
   const select = (id, label, val, opts) => h`<label class="sr" for="${id}">${label}</label><select id="${id}" data-filter="${id}">${opts.map(([k, l]) => h`<option value="${k}"${k === val ? new Raw(' selected') : ''}>${l}</option>`)}</select>`;
-  const table = (cols, rows, cls = '') => h`<div class="scroll"><table class="mt-table ${cls}"><thead><tr>${cols.map(c => h`<th scope="col">${c}</th>`)}</tr></thead><tbody>${rows.map(r => h`<tr>${r.map((c, i) => i === 0 ? h`<th scope="row">${c}</th>` : h`<td data-l="${cols[i]}">${c}</td>`)}</tr>`)}</tbody></table></div>`;
+  /** With `sort`, each column that has a key becomes a button. `sort` comes from sorter(). */
+  const table = (cols, rows, cls = '', sort) => h`<div class="scroll"><table class="mt-table ${cls}"><thead><tr>${cols.map((c, i) => sort && sort.keys[i] ? h`<th scope="col" aria-sort="${sort.col !== i ? 'none' : sort.down ? 'descending' : 'ascending'}"><button type="button" class="th" id="sort-${sort.page}-${i}" data-act="sort" data-value="${sort.page}:${i}">${c}${sort.col === i ? new Raw(`<span aria-hidden="true" class="${sort.down ? 'dn' : 'up'}"></span>`) : ''}</button></th>` : h`<th scope="col">${c}</th>`)}</tr></thead><tbody>${rows.map(r => h`<tr>${r.map((c, i) => i === 0 ? h`<th scope="row">${c}</th>` : h`<td data-l="${cols[i]}">${c}</td>`)}</tr>`)}</tbody></table></div>`;
+  const rank = k => Object.keys(STATUS).indexOf(k);
+  /** Order chosen by the reader for the table of one page. Empty cells stay at the end, whatever the direction. */
+  function sorter(S, page, keys) {
+    const { col, down } = (S.sort || {})[page] || {}, key = keys[col], none = v => v == null || v === '';
+    const cmp = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'fr', { numeric: true, sensitivity: 'base' }));
+    return { page, keys, col, down, rows: list => (key ? list.map((x, i) => [x, key(x), i]).sort(([, a, i], [, b, j]) => none(a) || none(b) ? none(a) - none(b) || i - j : (down ? cmp(b, a) : cmp(a, b)) || i - j).map(x => x[0]) : list) };
+  }
   const empty = (title, text, act) => h`<div class="mt-panel mt-state">${ic('search', 26)}<strong>${title}</strong><span class="muted">${text}</span>${act || ''}</div>`;
   const signal = it => it.signals && h`<span class="mt-late" style="white-space:normal">${it.signals.join(', ')}</span>`;
 
   /** Text of the project: line breaks kept, known ids become links. */
-  const ID = /\b(?:TT-[A-Z]\d+|M-EE-\d|I18N-E1|LNG-E1|PREP-G3|G0-DOC|(?:DCV|DV2|HEB|SEC|CI|UI|WA)-E\d+|L\d-(?:[EB]\d+|\d\d)(?:-B)?|(?:TD|AR|TA|TS|PR|DEP|Q|R|T)-\d+|G[0-4])\b/g;
+  const ID = /\b(?:TT-[A-Z]\d+|M-EE-\d|I18N-E1|LNG-E1|PREP-G3|G0-DOC|(?:DCV|DV2|HEB|SEC|CI|UI|WA)-E\d+|L\d-(?:[EB]\d+|\d\d)(?:-B)?|L\d(?![\w-])|M-EE(?![\w-])|(?:TD|AR|TA|TS|PR|DEP|Q|R|T)-\d+|G[0-4])\b/g;
   const linked = (P, s, self) => { let last = 0; const parts = []; String(s || '').replace(ID, (x, i) => { const t = P.index[x]; if (t && x !== self) { parts.push(s.slice(last, i), h`<a href="${t.href}" title="${t.title}">${x}</a>`); last = i + x.length; } return x; }); parts.push(String(s || '').slice(last)); return parts; };
   const text = (P, s, self) => (dash(s) ? h`<p class="txt">${linked(P, s, self)}</p>` : '');
   const kv = pairs => h`<dl class="kv">${pairs.filter(p => p && p[1] && out(p[1]) !== '').map(([k, v]) => h`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
-  const refs = (P, ids) => (ids || []).map(x => P.index[x]).filter(Boolean).map((t, i) => h`${i ? new Raw('<br>') : ''}<a href="${t.href}">${t.kind === 'feature' || t.kind === 'task' || t.kind === 'gate' || t.kind === 'mission' ? t.title : `${t.id} : ${t.title}`}</a>`);
+  const refs = (P, ids) => (ids || []).map(x => P.index[x]).filter(Boolean).map((t, i) => h`${i ? new Raw('<br>') : ''}<a href="${t.href}">${t.kind === 'feature' || t.kind === 'task' || t.kind === 'gate' || t.kind === 'mission' ? t.title : `${t.kind === 'lot' ? t.title : `${t.id} : ${t.title}`}`}</a>`);
+  const mark = x => x.critical && h`<span class="crit" title="${x.priority === 'haute' ? 'Priorité haute' : 'Contient une tâche de priorité haute'}">${ic('flag', 14)}<span class="sr">${x.priority === 'haute' ? 'Priorité haute' : 'Contient une tâche de priorité haute'}</span></span>`;
   const repo = P => (/^https:\/\//.test(P.meta.repoUrl || '') ? P.meta.repoUrl : '');
   const proofName = p => p.type === 'pr' ? `PR ${p.ref}` : p.type === 'commit' ? `Commit ${String(p.ref).slice(0, 7)}` : p.type === 'test' ? `Test ${p.ref}` : String(p.ref || '');
   const proofs = (P, list) => h`<div class="proofs">${list.map(p => {
@@ -87,13 +96,14 @@
       P.signals.length ? h`<div class="note">${glyph('bloquee', 16)}<div><strong>${n(P.signals.length, 'information à compléter', 'informations à compléter')}</strong><br>${P.signals.slice(0, 5).map((s, i) => h`${i ? ' ; ' : ''}<a href="${(P.index[s.item.id] || {}).href || '#fonctionnalites'}">${s.item.title}</a> : ${s.text.toLowerCase()}`)}</div></div>` : '',
       h`<section class="mt-panel" style="padding-bottom:18px"><h2 class="sr">Avancement</h2><div class="score"><b>${P.percent} %</b><div>${missionLine(P)}</div></div>
         <div class="kpis">${k('Terminées', T.done, 'terminee')}${k('En cours', T.doing, 'en_cours')}${k('Restantes', T.left, 'a_faire')}${k('Bloquées', T.blocked, 'bloquee')}${goal ? k(`Prochain objectif, ${short(goal.date)}`, goal.label) : ''}</div>
-        <p class="mt-meta" style="margin-top:12px">${n(T.features, 'fonctionnalité')} et ${n(T.tasks, 'tâche')}. ${S ? `Pendant la transition, le classeur compte ${S.done} tâches terminées sur ${S.total}, soit ${Math.round(S.done / S.total * 100)} % (${short(S.at)}).` : ''}</p></section>`,
+        <p class="mt-meta" style="margin-top:12px">${n(T.features, 'fonctionnalité')} et ${n(T.tasks, 'tâche')}. ${P.units.length ? h`<a href="#lots">Par lot</a> : ${P.units.filter(x => x.done).length} éléments terminés sur ${P.units.length}, soit ${Math.round(P.units.filter(x => x.done).length / P.units.length * 100)} %. ` : ''}${S ? `Pendant la transition, le classeur compte ${S.done} tâches terminées sur ${S.total}, soit ${Math.round(S.done / S.total * 100)} % (${short(S.at)}).` : ''}</p></section>`,
       h`<div class="two"><div class="col">
         ${panel('En ce moment', active.length ? active.map(f => [row(f.title, [`Mission ${f.missionRef.order}`, f.tasks.length ? `${n(f.tasksDone, 'tâche terminée', 'tâches terminées')} sur ${f.tasks.length}` : ''].filter(Boolean).join(', '), status(f.state), '#f-' + f.id), f.tasks.filter(t => !t.done).map(t => h`<div class="mt-row sub"><div class="f">${t.title}</div><span class="g">${status(t.state)}</span></div>`)]) : h`<p class="muted" style="padding-bottom:10px">Aucune fonctionnalité en cours.</p>`)}
         ${panel('Prochaines étapes', next.map(f => row(f.title, `Mission ${f.missionRef.order}`, h`<span class="mt-meta">${f.targetEnd ? (f.late ? late(short(f.targetEnd)) : short(f.targetEnd)) : 'À planifier'}</span>`, '#f-' + f.id)), more('Voir le Gantt', '#gantt'))}
         ${panel('Avancement dans le temps', curve(P))}</div><div class="col">
         ${panel('À décider ou à réaliser', [h`<p class="mt-meta" style="margin:-6px 0 10px">${due}</p>`, open.slice(0, 4).map(d => row(d.actionTitle || d.title, [d.id, ...(d.gateIds || []).map(g => `porte ${g}`)].join(', '), dueText(d, P), '#d-' + d.id))], more(`Voir les ${open.length}`, '#decisions'))}
         ${panel('Ce qui bloque', P.blockers.length ? P.blockers.map(b => row(b.label, holds(b), '', b.gate ? '#g-' + b.gate.id : b.missions[0] ? '#mission-' + b.missions[0].order : '#f-' + b.features[0].id, glyph('bloquee'))) : h`<p class="muted" style="padding-bottom:10px">Rien ne bloque.</p>`, more('Voir les portes', '#portes'))}
+        ${P.topRisks.length ? panel('Risques les plus élevés', P.topRisks.map(r => row(r.title, r.id, level(r.level), '#r-' + r.id)), more(`Voir les ${P.risks.length}`, '#risques')) : ''}
         ${panel('Dernières réalisations', P.history.filter(x => x.kind === 'terminee').slice(0, 4).map(x => row(x.text, '', h`<span class="mt-meta">${short(x.at)}</span>`, x.item && P.index[x.item] ? '#f-' + x.item : '', glyph('terminee'))), more('Historique', '#historique'))}</div></div>`];
   }
 
@@ -101,7 +111,7 @@
   function roadmap(P, S) {
     const one = m => h`<details class="mis" id="mission-${m.order}" data-mis="${m.order}"${S.open.has(m.order) ? new Raw(' open') : ''}><summary>${ic('chev', 16)}<b class="muted">${m.order}</b><span><span class="nm">${m.title}</span><br><span class="mt-meta">${m.done ? n(m.total, 'fonctionnalité') : m.waiting || m.objective}</span></span>${status(m.state)}<span class="row">${bar(m.doneCount, m.total, 52)}<span class="mt-meta">${m.doneCount} sur ${m.total}</span></span><span class="mt-meta">${missionDate(m)}</span></summary>
       ${m.done || m.waiting ? h`<p class="goal">${m.objective}${m.remaining ? h`<br>Reste ouvert : ${m.remaining}` : ''}</p>` : ''}
-      ${m.features.map(f => [h`<div class="fe"><a href="#f-${f.id}">${f.title}</a>${status(f.state)}<span class="mt-meta">${f.tasks.length ? `${n(f.tasksDone, 'tâche')} sur ${f.tasks.length}` : proofsShort(f)}</span><span class="mt-meta">${featureDate(f, P)}</span></div>`, f.tasks.map(t => h`<div class="fe sub"><a href="#f-${f.id}">${t.title}</a>${status(t.state)}<span class="mt-meta">${proofsShort(t)}</span><span class="mt-meta">${t.finishedAt ? short(t.finishedAt) : ''}</span></div>`)])}<div style="height:8px"></div></details>`;
+      ${m.features.map(f => [h`<div class="fe"><span><a href="#f-${f.id}">${f.title}</a>${mark(f)}</span>${status(f.state)}<span class="mt-meta">${f.tasks.length ? `${n(f.tasksDone, 'tâche')} sur ${f.tasks.length}` : proofsShort(f)}</span><span class="mt-meta">${featureDate(f, P)}</span></div>`, f.tasks.map(t => h`<div class="fe sub"><span><a href="#f-${f.id}">${t.title}</a>${mark(t)}</span>${status(t.state)}<span class="mt-meta">${proofsShort(t)}</span><span class="mt-meta">${t.finishedAt ? short(t.finishedAt) : ''}</span></div>`)])}<div style="height:8px"></div></details>`;
     const all = P.missions.every(m => S.open.has(m.order));
     return [head('Roadmap', `${P.missions.length} missions, ${P.percent} % réalisés`, btn(all ? 'Tout replier' : 'Tout déplier', 'fold'), S.canSave && btn('Exporter en PDF', 'pdf-roadmap', 'dl')), missionLine(P), h`<div class="col" style="gap:8px">${P.missions.map(one)}</div>`];
   }
@@ -128,12 +138,12 @@
       const a = m.realStart || m.targetStart, b = m.done ? m.realEnd : m.targetEnd, body = a && b ? bar_(a, b, st, m.share, tip, '#mission-' + m.order) : b ? h`${inside(b, b) ? h`<i style="left:${pc(X(b))}" title="${long(b)}"></i>` : ''}${inside(b, b) && label(b, `${m.targetSource === 'estimation' ? 'Avant' : 'Au plus tard'} le ${short(b)}`, true)}` : label(addDays(P.today, full ? 5 : 2), 'À planifier' + (m.waiting ? `, ${m.waiting.charAt(0).toLowerCase() + m.waiting.slice(1)}` : ''), true);
       if (S.ganttView === 'missions') { add(h`<a href="#mission-${m.order}" title="${m.title}"><b>${m.order}</b><span>${m.short || m.title}</span></a>`, body); continue; }
       add(h`<a class="gm" href="#mission-${m.order}" title="${m.title}"><b>${m.order}</b><span>${m.short || m.title}</span></a>`, '', 'gm');
-      for (const f of m.features) { const s = f.startedAt || f.targetStart || f.finishedAt, e = f.done ? f.finishedAt : f.targetEnd; add(h`<a href="#f-${f.id}" title="${f.title}"><span>${f.title}</span></a>`, s && e ? bar_(s, e, f.done ? 'done' : f.late ? 'late' : f.state === 'en_cours' ? 'doing' : '', f.done ? 1 : f.tasks.length ? f.tasksDone / f.tasks.length : 0, f.title, '#f-' + f.id) : e ? h`${inside(e, e) ? [h`<i style="left:${pc(X(e))}"></i>`, label(e, `Avant le ${short(e)}`, true)] : ''}` : plan()); }
+      for (const f of m.features) { const s = f.startedAt || f.targetStart || f.finishedAt, e = f.done ? f.finishedAt : f.targetEnd; add(h`<a href="#f-${f.id}" title="${f.title}"><span>${f.title}</span>${mark(f)}</a>`, s && e ? bar_(s, e, f.done ? 'done' : f.late ? 'late' : f.state === 'en_cours' ? 'doing' : '', f.done ? 1 : f.tasks.length ? f.tasksDone / f.tasks.length : 0, f.title, '#f-' + f.id) : e ? h`${inside(e, e) ? [h`<i style="left:${pc(X(e))}"></i>`, label(e, `Avant le ${short(e)}`, true)] : ''}` : plan()); }
     }
     const weeks = []; for (let d = first, i = 0; d < last; d = addDays(d, 7), i++) weeks.push(h`<span class="gw${i % step ? ' m' : ''}" style="left:${pc(X(d))}">${i % step === 0 && Math.abs(daysBetween(d, P.today)) > (full ? 12 : 4) ? short(d) : ''}</span>`);
     return [head('Gantt', 'Dates réelles pour le passé, dates prévues pour la suite', seg(S.ganttView, 'ganttView', [['missions', 'Missions'], ['fonctionnalites', 'Fonctionnalités']]), seg(S.ganttRange, 'ganttRange', [['3-semaines', '4 semaines'], ['3-mois', '3 mois'], ['tout', 'Tout']])),
       h`<div class="gantt"><div class="gn"><div></div>${rows.map(r => r[0])}</div><div class="gs" id="gs" tabindex="0" aria-label="Calendrier, défilement horizontal"><div class="gb" style="min-width:${Math.round(minW)}px">${weeks}<div style="height:34px"></div>${rows.map(r => h`<div class="gr ${r[2]}">${r[1]}</div>`)}<div class="now" style="left:${pc(X(P.today))}"><span>Aujourd’hui</span></div></div></div></div>`,
-      h`<div class="legend"><span><i style="background:var(--fill-done);border-color:var(--fill-done)"></i>Terminée</span><span><i style="background:var(--fill-doing);border-color:var(--fill-doing)"></i>En cours</span><span><i></i>Prévue</span><span><i style="border:2px solid var(--status-blocked)"></i>En retard</span><span><i class="d"></i>Objectif, porte ou date limite</span></div>`,
+      h`<div class="legend"><span><i style="background:var(--fill-done);border-color:var(--fill-done)"></i>Terminée</span><span><i style="background:var(--fill-doing);border-color:var(--fill-doing)"></i>En cours</span><span><i></i>Prévue</span><span><i style="border:2px solid var(--status-blocked)"></i>En retard</span><span><i class="d"></i>Objectif, porte ou date limite</span>${S.ganttView === 'missions' ? '' : h`<span class="crit">${ic('flag', 14)}Priorité haute, pas encore terminée</span>`}</div>`,
       h`<p class="mt-meta">Les fins des missions ${P.missions.filter(m => m.targetSource === 'estimation' && !m.done).map(m => m.order).join(' et ') || 'à venir'} sont des estimations. Les autres dates à venir viennent du planning d’origine.</p>`];
   }
 
@@ -142,12 +152,12 @@
   const WHEN = { '': () => true, retard: f => f.late, '14j': (f, P) => !f.done && f.targetEnd && f.targetEnd >= P.today && f.targetEnd <= addDays(P.today, 14), dates: f => !f.done && f.targetEnd, planifier: f => !f.done && !f.targetEnd };
   function filtered(P, S) {
     const F = S.filters, q = fold(F.texte || '').trim();
-    return P.features.filter(f => (!F.mission || f.mission === F.mission) && (!F.priorite || f.priority === F.priorite) && (!F.lot || f.lot === F.lot || f.tasks.some(t => t.lot === F.lot)) && (WHEN[F.date || ''] || WHEN[''])(f, P) && (!q || fold([f.id, f.title, f.summary, f.description, ...f.tasks.flatMap(t => [t.id, t.title])].join(' ')).includes(q)));
+    return P.features.filter(f => (!F.mission || f.mission === F.mission) && (!F.priorite || f.priority === F.priorite || f.tasks.some(t => t.priority === F.priorite)) && (!F.lot || f.lot === F.lot || f.tasks.some(t => t.lot === F.lot)) && (WHEN[F.date || ''] || WHEN[''])(f, P) && (!q || fold([f.id, f.title, f.summary, f.description, ...f.tasks.flatMap(t => [t.id, t.title])].join(' ')).includes(q)));
   }
   const lots = f => [...new Set([f.lot, ...f.tasks.map(t => t.lot)].filter(Boolean))].join(', ');
   function features(P, S) {
     const all = filtered(P, S), any = Object.values(S.filters).some(Boolean), kan = S.featView === 'kanban', F = S.filters;
-    const list = all.filter(FTABS.find(t => t[0] === S.featTab)[2]);
+    const order = sorter(S, 'fonctionnalites', [f => f.title, f => f.missionRef.order, f => rank(f.state), f => (f.priority === 'haute' ? 0 : f.critical ? 1 : 2), f => (f.done ? f.finishedAt : f.targetEnd), f => lots(f), f => proofsShort(f)]), list = order.rows(all.filter(FTABS.find(t => t[0] === S.featTab)[2]));
     const lotList = [...new Set(P.features.flatMap(f => [f.lot, ...f.tasks.map(t => t.lot)]).filter(Boolean))].sort();
     const top = [head('Fonctionnalités', `${n(P.totals.features, 'fonctionnalité')} et ${n(P.totals.tasks, 'tâche')}, dans l’ordre de la roadmap`, seg(S.featView, 'featView', [['tableau', 'Tableau'], ['kanban', 'Kanban']]), S.canSave && btn('Exporter en CSV', 'csv-features', 'dl')),
       h`<div class="filters"><label class="sr" for="texte">Filtrer par mot</label><input id="texte" type="search" data-filter="texte" placeholder="Filtrer par mot ou identifiant" value="${F.texte || ''}">${select('mission', 'Mission', F.mission, [['', 'Toutes les missions'], ...P.missions.map(m => [m.id, `${m.order}. ${m.short || m.title}`])])}${select('priorite', 'Priorité', F.priorite, [['', 'Toutes les priorités'], ['haute', 'Haute'], ['normale', 'Normale']])}${select('lot', 'Lot', F.lot, [['', 'Tous les lots'], ...lotList.map(l => [l, `Lot ${l}`])])}${select('date', 'Échéance', F.date, [['', 'Toutes les échéances'], ['retard', 'En retard'], ['14j', 'Dans les 14 jours'], ['dates', 'Avec une date prévue'], ['planifier', 'À planifier']])}${any ? btn('Effacer', 'clear-filters', 'x') : ''}</div>`];
@@ -158,16 +168,16 @@
       return [...top, h`<div class="kan" tabindex="0" aria-label="Kanban, défilement horizontal">${cols.map(([k, l, t]) => { let L = all.filter(t); if (k === 'terminee') L = L.slice().sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : -1)); const shown = S.kanOpen.has(k) ? L : L.slice(0, 4);
         return h`<section aria-label="${l}"><h2>${status(k, l)}<span class="mt-meta">${L.length}</span></h2>${shown.map(f => h`<a class="card" href="#f-${f.id}"><span class="mt-meta">Mission ${f.missionRef.order}${f.priority === 'haute' ? ', priorité haute' : ''}</span><span class="mt-title">${f.title}</span><span class="mt-meta">${f.isBlocked ? f.blocked.reason : f.done ? [short(f.finishedAt), proofsShort(f)].filter(Boolean).join(', ') : f.state === 'en_cours' && f.tasks.length ? `${n(f.tasksDone, 'tâche')} sur ${f.tasks.length}` : featureDate(f, P)}</span>${signal(f)}</a>`)}${!L.length ? h`<p class="mt-meta" style="padding:4px 2px">${k === 'a_valider' ? 'Rien à valider. Une fonctionnalité arrive ici quand toutes ses tâches sont livrées.' : 'Aucune fonctionnalité.'}</p>` : ''}${L.length > 4 ? h`<button type="button" class="mt-button" data-act="kan" data-value="${k}">${shown.length < L.length ? `Voir les ${L.length - shown.length} autres` : 'Voir moins'}</button>` : ''}</section>`; })}</div>`];
     }
-    return [...top, table(['Fonctionnalité', 'Mission', 'Statut', 'Priorité', 'Date', 'Lot', 'Preuve'], list.map(f => [h`<a href="#f-${f.id}">${f.title}</a>${f.signals ? [new Raw('<br>'), signal(f)] : ''}`, h`<span title="${f.missionRef.title}">${f.missionRef.order}</span>`, status(f.state), PRIORITY[f.priority] || '', h`<span class="nw">${featureDate(f, P)}</span>`, lots(f) && h`<span>${lots(f).split(', ').map(l => [tag(l), ' '])}</span>`, proofsShort(f)])), h`<p class="mt-meta">${n(list.length, 'ligne affichée', 'lignes affichées')} sur ${P.features.length}</p>`];
+    return [...top, table(['Fonctionnalité', 'Mission', 'Statut', 'Priorité', 'Date', 'Lot', 'Preuve'], list.map(f => [h`<a href="#f-${f.id}">${f.title}</a>${f.signals ? [new Raw('<br>'), signal(f)] : ''}`, h`<span title="${f.missionRef.title}">${f.missionRef.order}</span>`, status(f.state), h`${PRIORITY[f.priority] || ''}${mark(f)}`, h`<span class="nw">${featureDate(f, P)}</span>`, lots(f) && h`<span>${lots(f).split(', ').map(l => [tag(l), ' '])}</span>`, proofsShort(f)]), '', order), h`<p class="mt-meta">${n(list.length, 'ligne affichée', 'lignes affichées')} sur ${P.features.length}</p>`];
   }
 
   // ---------- one feature
   const origin = (id, tab, row_) => h`<details class="orig" data-orig="${tab}" data-row="${row_ || ''}" data-id="${id}"><summary>Voir la ligne d’origine</summary><div class="orig-body muted">Chargement…</div></details>`;
-  const originPanel = (P, ids) => h`<div class="side-panel"><h2>Origine</h2><p class="mt-meta" style="margin-bottom:8px">Ligne du classeur au ${long(P.meta.copyDate)}, gardée telle quelle.</p>${ids.map(([id, tab, r, lab]) => h`<div>${tag(lab || id)}${origin(id, tab, r)}</div>`)}</div>`;
+  const originPanel = (P, ids) => h`<div class="side-panel"><h2>Origine</h2><p class="mt-meta" style="margin-bottom:8px">Ligne du classeur au ${long(P.meta.finalCopy || P.meta.copyDate)}, gardée telle quelle.</p>${ids.map(([id, tab, r, lab]) => h`<div>${tag(lab || id)}${origin(id, tab, r)}</div>`)}</div>`;
   function taskBlock(P, t) {
     const extra = [['Description', text(P, t.description, t.id)], ['Critère', text(P, t.acceptance, t.id)], ['Bloqué par', t.isBlocked && linked(P, t.blocked.reason)], ['Dépend de', dash(t.depsText) && linked(P, t.depsText, t.id)], ['Tests', dash(t.testsText) && linked(P, t.testsText)], ['Notes', text(P, t.notes, t.id)], ['Planning d’origine', (t.originalStart || t.plannedWeek) && [range(t.originalStart, t.originalEnd), dash(t.plannedWeek)].filter(Boolean).join(', ')]];
     const has = t.sourceId, line = h`<span class="row" style="flex:1">${status(t.state)}</span><span class="mt-meta" style="flex:none">${[proofsShort(t), t.finishedAt && short(t.finishedAt)].filter(Boolean).join(', ')}</span>`;
-    return h`<div class="mt-row wrap" style="gap:4px 12px"><div class="f" style="flex:1 1 260px"><span class="mt-title">${t.title}</span>${t.summary ? h`<span class="mt-meta">${t.summary}</span>` : ''}${signal(t)}${has ? h`<details class="orig"><summary class="mt-meta">${t.sourceId}, détails</summary><div style="padding:8px 0">${kv(extra)}${origin(t.sourceId, 'taches')}</div></details>` : ''}</div><span class="row" style="flex:0 1 250px;justify-content:space-between">${line}</span></div>`;
+    return h`<div class="mt-row wrap" style="gap:4px 12px"><div class="f" style="flex:1 1 260px"><span class="mt-title">${t.title}${mark(t)}</span>${t.summary ? h`<span class="mt-meta">${t.summary}</span>` : ''}${signal(t)}${has ? h`<details class="orig"><summary class="mt-meta">${t.sourceId}, détails</summary><div style="padding:8px 0">${kv(extra)}${origin(t.sourceId, 'taches')}</div></details>` : ''}</div><span class="row" style="flex:0 1 250px;justify-content:space-between">${line}</span></div>`;
   }
   function feature(P, id) {
     const f = P.features.find(x => x.id === id); if (!f) return missing();
@@ -202,17 +212,62 @@
       L.length ? Object.keys(days).sort().reverse().map(d => panel(cap(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })), days[d].map(x => { const m = P.index[x.mission], pr = /\bPR (\d+)\b/.exec(x.text), it = x.item && P.index[x.item]; return h`<div class="ev"><span class="mt-meta">${time(x.at)}</span><span class="mt-meta" style="font-weight:500">${KINDS[x.kind] || ''}</span><div>${it ? h`<a href="${it.href}">${x.text}</a>` : h`<span class="mt-title">${x.text}</span>`}${m ? h`<br><a class="mt-meta" style="font-weight:400;color:var(--ink-muted)" href="${m.href}">Mission ${m.item.order}, ${m.item.short || m.title}</a>` : ''}</div><span class="mt-meta">${pr ? pr[0] : ''}</span></div>`; }))) : empty('Aucun événement sur cette période', 'Choisissez une période plus longue ou un autre type.')];
   }
 
+  // ---------- filters of the registers: one line of choices, the same everywhere
+  const lotsIn = (P, s) => P.lots.map(l => l.id).filter(id => new RegExp(`(^|[^\\w-])${id.replace(/[.]/g, '\\.')}(?![\\w-])`).test(s || ''));
+  const BARS = {
+    decisions: { list: P => P.decisions, by: { responsable: x => [x.ownerRole], lot: (x, P) => lotsIn(P, x.lots), porte: x => x.gateIds || [] } },
+    portes: { list: () => [], by: { responsable: x => [x.ownerRole], statut: x => [x.status] } },
+    tests: { list: P => P.tests, by: { niveau: x => [x.level], lot: (x, P) => lotsIn(P, x.lots) } },
+    risques: { list: P => P.risks, by: { responsable: x => [x.ownerRole], statut: x => [x.status] } },
+  };
+  const EACH = { responsable: ['Responsable', 'Tous les responsables'], lot: ['Lot', 'Tous les lots'], porte: ['Porte', 'Toutes les portes'], statut: ['Statut', 'Tous les statuts'], niveau: ['Niveau', 'Tous les niveaux'] };
+  const picked = (S, page) => (S.regs || {})[page] || {};
+  const within = (P, S, page) => { const F = picked(S, page), q = fold(F.texte || '').trim(), by = Object.entries(BARS[page].by).filter(([k]) => F[k]);
+    return x => by.every(([k, f]) => f(x, P).includes(F[k])) && (!q || fold([x.id, x.title, x.actionTitle, x.notes, x.actionDescription, x.actionNotes, x.criteria, x.proof, x.mitigation, x.expectedProof].join(' ')).includes(q)); };
+  function filterBar(P, S, page, list = BARS[page].list(P)) {
+    const F = picked(S, page), field = k => `${page}-${k}`;
+    return h`<div class="filters"><label class="sr" for="${field('texte')}">Filtrer par mot</label><input id="${field('texte')}" type="search" data-reg="${page}:texte" placeholder="Filtrer par mot ou identifiant" value="${F.texte || ''}">${Object.entries(BARS[page].by).map(([k, f]) => {
+      const values = [...new Set([...list.flatMap(x => f(x, P)), F[k]].filter(Boolean))].sort((a, b) => (k === 'statut' ? rank(a) - rank(b) : a.localeCompare(b, 'fr', { numeric: true })));
+      return values.length > 1 || F[k] ? h`<label class="sr" for="${field(k)}">${EACH[k][0]}</label><select id="${field(k)}" data-reg="${page}:${k}"><option value="">${EACH[k][1]}</option>${values.map(v => h`<option value="${v}"${v === F[k] ? new Raw(' selected') : ''}>${k === 'statut' ? (STATUS[v] || [v])[0] : k === 'lot' ? 'Lot ' + v : v}</option>`)}</select>` : '';
+    })}${Object.values(F).some(Boolean) ? btn('Effacer', 'clear-' + page, 'x') : ''}</div>`;
+  }
+
+  // ---------- lots, and how many items stand at each status
+  const period = l => l.plannedStart || l.plannedEnd ? range(l.plannedStart, l.plannedEnd) : l.plannedText || '';
+  const pct = x => Math.round(x * 100) + ' %';
+  const TONES = { todo: '', doing: '--fill-doing', review: '--status-review', done: '--fill-done', blocked: '--status-blocked' };
+  const spreadPanel = (title, list, href) => { const total = list.reduce((a, x) => a + x[1], 0); return total ? panel(title, h`<div class="split" aria-hidden="true">${list.map(([k, c]) => { const v = TONES[(STATUS[k] || [])[1]]; return h`<span style="flex:${c}${v ? `;background:var(${v});border-color:var(${v})` : ''}"></span>`; })}</div><dl class="spread">${list.map(([k, c]) => h`<dt>${status(k)}</dt><dd>${c}</dd><dd class="muted">${pct(c / total)}</dd>`)}</dl>`, more(`Voir les ${total}`, href)) : ''; };
+  function lotsPage(P, S) {
+    const planned = P.lots.filter(l => l.planned), order = sorter(S, 'lots', [l => l.id, l => l.title, l => l.total, l => l.done, l => l.doing, l => l.blocked, l => l.share, l => l.plannedStart]);
+    // The lots without a record have neither title nor period: their table is shorter, and it is not sorted.
+    const lines = (list, all) => table(['Lot', ...(all ? ['Intitulé'] : []), 'Éléments', 'Terminés', 'En cours', 'Bloqués', 'Avancement', ...(all ? ['Période prévue'] : [])], (all ? order.rows(list) : list).map(l => [h`<a href="#l-${l.id}">${l.id}</a>`, ...(all ? [l.title ? h`<a href="#l-${l.id}">${l.title}</a>` : ''] : []), l.total, l.done, l.doing, l.blocked ? h`<strong class="mt-late">${l.blocked}</strong>` : 0, h`<span class="row">${bar(l.done, l.total)}<span class="mt-meta">${pct(l.share)}</span></span>`, ...(all ? [period(l)] : [])]), 'lots', all && order);
+    const others = P.lots.filter(l => !l.planned), full = planned.filter(l => l.total && l.done === l.total).length, done = P.units.filter(x => x.done).length;
+    if (!P.lots.length) return [head('Avancement par lot', 'Aucun lot'), empty('Aucun lot pour l’instant', 'Un lot apparaît ici dès qu’une tâche le nomme.')];
+    return [head('Avancement par lot', `${done} éléments terminés sur ${P.units.length}, soit ${pct(P.units.length ? done / P.units.length : 0)}${planned.length ? `. ${n(full, 'lot terminé', 'lots terminés')} sur ${planned.length}` : ''}`, S.canSave && btn('Exporter en CSV', 'csv-lots', 'dl')),
+      planned.length ? lines(planned, true) : '', others.length ? [planned.length ? h`<h2>Lots ajoutés en cours de route</h2>` : '', lines(others)] : '',
+      h`<h2>Répartition par statut</h2><div class="spreads">${spreadPanel('Tâches des lots', P.spreads.tasks, '#fonctionnalites')}${spreadPanel('Décisions', P.spreads.decisions, '#decisions')}${spreadPanel('Actions du propriétaire', P.spreads.actions, '#decisions')}${spreadPanel('Tests', P.spreads.tests, '#tests')}</div>`,
+      h`<p class="mt-meta">Ce calcul compte chaque fonctionnalité ou tâche rattachée à un lot. L’avancement général, lui, pondère les missions selon leur taille : ${P.percent} %.</p>`];
+  }
+  function lot(P, id) {
+    const l = P.lots.find(x => x.id === id); if (!l) return missing(); const used = (P.usedBy[id] || []).filter(x => !l.work.some(w => w.id === x));
+    return [h`<nav class="crumbs" aria-label="Fil d’Ariane"><a href="#lots">Lots</a>${ic('chev', 13)}<span>${id}</span><span class="grow"></span>${btn('Copier le lien', 'copy-link', 'link')}</nav>`,
+      head(`Lot ${id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminés${l.blocked ? `, ${n(l.blocked, 'bloqué')}` : ''}${period(l) ? `. Période prévue : ${period(l)}` : ''}`), l.notes ? text(P, l.notes) : '',
+      table(['Élément', 'ID', 'Statut', 'Date', 'Preuve'], l.work.map(x => { const f = x.feature || x; return [h`<a href="#f-${f.id}">${x.title}</a>${mark(x)}${x.isBlocked ? h`<br><span class="mt-meta">Bloqué par ${linked(P, x.blocked.reason)}</span>` : ''}`, x.sourceId || '', status(x.state), h`<span class="nw">${x.feature ? (x.done ? short(x.finishedAt) : x.targetEnd ? `Avant le ${short(x.targetEnd)}` : 'À planifier') : featureDate(x, P)}</span>`, proofsShort(x)]; })),
+      used.length ? h`<section class="col" style="gap:8px"><h2>Attendu par</h2><div>${refs(P, used)}</div></section>` : ''];
+  }
+  const rules = P => [head('Règles du projet', 'Le cadre et les règles de suivi, repris tels quels'), P.rules.length ? P.rules.map(r => panel(r.title, h`<div style="padding-bottom:10px">${text(P, r.text)}</div>`)) : empty('Aucune règle pour l’instant', 'Les règles apparaissent ici dès qu’elles sont enregistrées.')];
+
   // ---------- decisions and actions
   const DT = [['a-traiter', 'À traiter', d => d.open], ['attendre', 'Peuvent attendre', d => d.status === 'peut_attendre'], ['decidees', 'Décidées', d => d.status === 'decidee' || d.status === 'realisee'], ['toutes', 'Toutes', () => true]];
   function decisions(P, S, id) {
-    const chosen = P.decisions.find(d => d.id === id), test = DT.find(t => t[0] === S.decTab)[2];
-    const L = P.decisions.filter(d => test(d)).sort(S.decTab === 'decidees' ? (a, b) => ((a.decidedAt || '') < (b.decidedAt || '') ? 1 : (a.decidedAt || '') > (b.decidedAt || '') ? -1 : a.order - b.order) : byDue);
+    const kept = P.decisions.filter(within(P, S, 'decisions')), chosen = P.decisions.find(d => d.id === id), test = DT.find(t => t[0] === S.decTab)[2];
+    const L = kept.filter(d => test(d)).sort(S.decTab === 'decidees' ? (a, b) => ((a.decidedAt || '') < (b.decidedAt || '') ? 1 : (a.decidedAt || '') > (b.decidedAt || '') ? -1 : a.order - b.order) : byDue);
     const cur = chosen || L[0], month = s => cap(fmt(s, { month: 'long', year: 'numeric' }));
     const key = d => S.decTab === 'decidees' ? (d.decidedAt ? month(d.decidedAt) : 'Date de décision inconnue') : d.late ? DUE.late : d.today ? DUE.today : d.open && d.dueDate ? month(d.dueDate) : d.open ? 'Sans date fixe' : STATUS[d.status][0], groups = new Map();
     L.forEach(d => { const k = key(d); groups.has(k) || groups.set(k, []); groups.get(k).push(d); });
-    const nd = P.decisions.filter(d => d.decisionRow).length, na = P.decisions.length - nd;
-    return [head('Décisions et actions', `${P.decisions.length} fiches : ${n(nd, 'décision')} et ${na} autres actions du propriétaire`, S.canSave && btn('Exporter en CSV', 'csv-decisions', 'dl')),
-      tabs(S.decTab, 'decTab', DT.map(t => [t[0], t[1], P.decisions.filter(t[2]).length])),
+    const nd = P.decisions.filter(d => d.isDecision).length, na = P.decisions.length - nd;
+    return [head('Décisions et actions', `${P.decisions.length} fiches : ${n(nd, 'décision')} et ${na} autres actions du propriétaire`, S.canSave && btn('Exporter en CSV', 'csv-decisions', 'dl')), filterBar(P, S, 'decisions'),
+      tabs(S.decTab, 'decTab', DT.map(t => [t[0], t[1], kept.filter(t[2]).length])),
       h`<div class="two dec ${chosen ? 'one' : ''}"><div class="mt-panel reg">${L.length ? [...groups].map(([k, ds]) => h`<h3>${k}<span>${ds.length}</span></h3>${ds.map(d => h`<a class="dr" href="#d-${d.id}"${d === cur ? new Raw(' aria-current="true"') : ''}><span class="mt-meta">${d.id}</span><span><span class="mt-title">${d.actionTitle || d.title}</span><span class="mt-meta">${(d.gateIds || []).length ? 'Porte ' + d.gateIds.join(', ') : dash(d.lots) ? 'Lot ' + d.lots : ''}</span></span>${status(d.status)}${d.open ? dueText(d, P) : h`<span class="mt-meta">${short(d.decidedAt)}</span>`}</a>`)}`) : h`<p class="muted" style="padding:18px">Aucune fiche ici.</p>`}</div>${cur ? h`<div class="sticky">${decision(P, cur, chosen)}</div>` : ''}</div>`];
   }
   function decision(P, d, back) {
@@ -224,22 +279,22 @@
   // ---------- gates
   function gates(P, S, id) {
     const g = P.gates.find(x => x.id === id) || P.gates.find(x => x.state !== 'franchie') || P.gates[0]; if (!g) return missing();
-    const held = P.missions.filter(m => m.isBlocked && (m.blocked.by || []).includes(g.id)), hf = P.features.filter(f => f.isBlocked && (f.blocked.by || []).includes(g.id));
-    return [head('Portes', 'Une porte s’ouvre quand toutes ses conditions sont remplies', S.canSave && btn('Exporter en CSV', 'csv-gates', 'dl')),
+    const order = sorter(S, 'portes', [c => c.title, c => c.expectedProof, c => rank(c.status), c => c.targetDate, c => c.ownerRole]), held = P.missions.filter(m => m.isBlocked && (m.blocked.by || []).includes(g.id)), hf = P.features.filter(f => f.isBlocked && (f.blocked.by || []).includes(g.id));
+    return [head('Portes', 'Une porte est prête quand toutes ses conditions sont remplies. Le propriétaire prononce ensuite son ouverture.', S.canSave && btn('Exporter en CSV', 'csv-gates', 'dl')),
       h`<div class="gates">${P.gates.map(x => h`<a class="gate" href="#g-${x.id}"${x === g ? new Raw(' aria-current="true"') : ''}><span class="row"><strong class="big grow">${x.id}</strong>${status(x.state)}</span><p>${x.title}</p>${bar(x.filled, x.total, 150)}<span class="row mt-meta"><span class="grow">${x.filled} sur ${x.total}</span>${x.targetDate ? (x.state !== 'franchie' && x.targetDate < P.today ? late(short(x.targetDate)) : dayWord(x.targetDate, P)) : ''}</span></a>`)}</div>`,
       h`<div class="row wrap"><h2 class="grow" style="font-size:18px">${g.id} : ${g.title.charAt(0).toLowerCase() + g.title.slice(1)}</h2><span class="mt-meta">${held.length ? `Retient ${held.length > 1 ? 'les missions' : 'la mission'} ${held.map(m => m.order).join(' et ')}` : hf.length ? `Retient ${n(hf.length, 'fonctionnalité')}` : ''}</span></div>`,
       g.notice ? h`<div class="note">${glyph('a_valider', 16)}<div><strong>Exception en cours sur ${g.id}</strong><br>${linked(P, g.notice)}</div></div>` : '',
-      table(['Condition', 'Preuve attendue', 'Statut', 'Date cible', 'Responsable', 'Commentaire'], g.conditions.map(c => [h`<span style="font-weight:500">${linked(P, c.title)}</span>`, c.expectedProof, status(c.status), c.status === 'remplie' ? `Remplie le ${short(c.actualDate)}` : c.targetDate ? (c.targetDate < P.today ? late(short(c.targetDate)) : dayWord(c.targetDate, P)) : '', c.ownerRole, c.notes ? h`<span class="mt-meta txt">${linked(P, c.notes)}</span>` : '']))];
+      filterBar(P, S, 'portes', g.conditions), table(['Condition', 'Preuve attendue', 'Statut', 'Date cible', 'Responsable', 'Commentaire'], order.rows(g.conditions.filter(within(P, S, 'portes'))).map(c => [h`<span style="font-weight:500">${linked(P, c.title)}</span>`, c.expectedProof, status(c.status), c.status === 'remplie' || c.status === 'franchie' ? `Remplie le ${short(c.actualDate)}` : c.targetDate ? (c.targetDate < P.today ? late(short(c.targetDate)) : dayWord(c.targetDate, P)) : '', c.ownerRole, c.notes ? h`<span class="mt-meta txt">${linked(P, c.notes)}</span>` : '']), '', order)];
   }
 
   // ---------- tests
-  const TT = [['tous', 'Tous', () => true], ['reussis', 'Réussis', t => t.status === 'reussi'], ['executes', 'Exécutés', t => t.status === 'execute'], ['specifies', 'Spécifiés', t => t.status === 'specifie']];
+  const TT = [['tous', 'Tous', () => true], ['reussis', 'Réussis', t => t.status === 'reussi'], ['executes', 'Exécutés', t => t.status === 'execute'], ['implementes', 'Implémentés', t => t.status === 'implemente'], ['specifies', 'Spécifiés', t => t.status === 'specifie'], ['echoues', 'Échoués', t => t.status === 'echoue']];
   function tests(P, S) {
-    const c = k => P.tests.filter(t => t.status === k).length, L = P.tests.filter(TT.find(t => t[0] === S.testTab)[2]), k = (s, x, l) => h`<div class="row">${glyph(s)}<span class="big">${x}</span><span class="muted">${l}</span></div>`;
+    const c = k => P.tests.filter(t => t.status === k).length, kept = P.tests.filter(within(P, S, 'tests')), order = sorter(S, 'tests', [t => t.id, t => t.title, t => t.level, t => rank(t.status), t => t.executedAt, t => dash(t.lots)]), L = order.rows(kept.filter(TT.find(t => t[0] === S.testTab)[2])), k = (s, x, l) => h`<div class="row">${glyph(s)}<span class="big">${x}</span><span class="muted">${l}</span></div>`;
     return [head('Tests', `${P.tests.length} tests officiels, dont ${n(c('reussi'), 'réussi')}`, S.canSave && btn('Exporter en CSV', 'csv-tests', 'dl')),
-      h`<div class="mt-panel" style="padding-bottom:18px"><div class="row wrap" style="gap:10px 30px">${k('reussi', c('reussi'), 'réussis')}${k('execute', c('execute'), 'exécutés, à confirmer')}${k('specifie', c('specifie'), 'spécifiés, pas encore exécutés')}${c('echoue') ? k('echoue', c('echoue'), 'échoués') : ''}</div><div class="split">${[['reussi', '--fill-done'], ['execute', '--status-review'], ['echoue', '--status-blocked'], ['specifie', '']].filter(([s]) => c(s)).map(([s, v]) => h`<span style="flex:${c(s)};${v ? `background:var(${v});border-color:var(${v})` : ''}"></span>`)}</div></div>`,
-      tabs(S.testTab, 'testTab', TT.map(t => [t[0], t[1], P.tests.filter(t[2]).length])),
-      table(['Test', 'Nom', 'Niveau', 'Statut', 'Exécuté le', 'Lot'], L.map(t => [t.id, h`<a href="#t-${t.id}">${t.title}</a>`, t.level, status(t.status), short(t.executedAt), dash(t.lots) && h`<span>${t.lots.split(/,\s*/).map(l => [tag(l), ' '])}</span>`]), 'tests')];
+      h`<div class="mt-panel" style="padding-bottom:18px"><div class="row wrap" style="gap:10px 30px">${k('reussi', c('reussi'), 'réussis')}${k('execute', c('execute'), 'exécutés, à confirmer')}${c('implemente') ? k('implemente', c('implemente'), 'implémentés') : ''}${k('specifie', c('specifie'), 'spécifiés, pas encore exécutés')}${c('echoue') ? k('echoue', c('echoue'), 'échoués') : ''}</div><div class="split">${[['reussi', '--fill-done'], ['execute', '--status-review'], ['implemente', '--status-doing'], ['echoue', '--status-blocked'], ['specifie', '']].filter(([s]) => c(s)).map(([s, v]) => h`<span style="flex:${c(s)};${v ? `background:var(${v});border-color:var(${v})` : ''}"></span>`)}</div></div>`,
+      filterBar(P, S, 'tests'), tabs(S.testTab, 'testTab', TT.filter(t => !['implementes', 'echoues'].includes(t[0]) || P.tests.some(t[2])).map(t => [t[0], t[1], kept.filter(t[2]).length])),
+      table(['Test', 'Nom', 'Niveau', 'Statut', 'Exécuté le', 'Lot'], L.map(t => [t.id, h`<a href="#t-${t.id}">${t.title}</a>`, t.level, status(t.status), short(t.executedAt), dash(t.lots) && h`<span>${t.lots.split(/,\s*/).map(l => [tag(l), ' '])}</span>`]), 'tests', order), !L.length && h`<p class="muted">Aucun test avec ces filtres.</p>`];
   }
   function test(P, id) {
     const t = P.tests.find(x => x.id === id); if (!t) return missing(); const used = P.usedBy[id] || [];
@@ -251,10 +306,10 @@
   // ---------- risks
   const level = v => h`<span class="mt-level" data-level="${v >= 9 ? 'max' : v >= 6 ? 'high' : ''}">${v}</span>`;
   function risks(P, S) {
-    const cell = S.riskCell, L = P.risks.filter(r => !cell || `${r.probability}-${r.impact}` === cell).sort((a, b) => b.level - a.level || a.order - b.order), hi = P.risks.filter(r => r.level >= 6 && r.status !== 'ferme').length;
+    const cell = S.riskCell, order = sorter(S, 'risques', [r => r.title, r => r.mitigation, r => rank(r.status), r => r.level]), L = order.rows(P.risks.filter(r => (!cell || `${r.probability}-${r.impact}` === cell) && within(P, S, 'risques')(r)).sort((a, b) => b.level - a.level || a.order - b.order)), hi = P.risks.filter(r => r.level >= 6 && r.status !== 'ferme').length;
     const c = (p, i) => { const k = P.risks.filter(r => r.probability === p && r.impact === i).length, cls = p * i >= 9 ? 'mx' : p * i >= 6 ? 'hi' : ''; return k ? h`<a href="#" class="${cls}" role="button" data-set="riskCell" data-value="${cell === `${p}-${i}` ? '' : `${p}-${i}`}" aria-label="${n(k, 'risque')}, probabilité ${p}, impact ${i}"${cell === `${p}-${i}` ? new Raw(' style="outline:2px solid var(--ink);outline-offset:1px"') : ''}>${k}</a>` : h`<b class="${cls}" aria-hidden="true"></b>`; };
-    return [head('Risques', `${n(P.risks.filter(r => r.status !== 'ferme').length, 'risque ouvert', 'risques ouverts')}, dont ${hi} de niveau élevé`, S.canSave && btn('Exporter en CSV', 'csv-risks', 'dl')),
-      h`<div class="two"><div class="col" style="gap:10px">${table(['Risque', 'Mesure prévue', 'Niveau'], L.map(r => [h`<a href="#r-${r.id}">${r.title}</a><br><span class="mt-meta">${r.id}</span>`, h`<span>${linked(P, r.mitigation)}</span>`, level(r.level)]), 'risks')}<p class="mt-meta">${n(L.length, 'ligne affichée', 'lignes affichées')} sur ${P.risks.length}${cell ? h` <button type="button" class="mt-button" style="margin-left:8px" data-set="riskCell" data-value="">Tout afficher</button>` : ''}</p></div>
+    return [head('Risques', `${n(P.risks.filter(r => r.status !== 'ferme').length, 'risque ouvert', 'risques ouverts')}, dont ${hi} de niveau élevé`, S.canSave && btn('Exporter en CSV', 'csv-risks', 'dl')), filterBar(P, S, 'risques'),
+      h`<div class="two"><div class="col" style="gap:10px">${table(['Risque', 'Mesure prévue', 'Statut', 'Niveau'], L.map(r => [h`<a href="#r-${r.id}">${r.title}</a><br><span class="mt-meta">${r.id}</span>`, h`<span>${linked(P, r.mitigation)}</span>`, status(r.status), level(r.level)]), 'risks', order)}<p class="mt-meta">${n(L.length, 'ligne affichée', 'lignes affichées')} sur ${P.risks.length}${cell ? h` <button type="button" class="mt-button" style="margin-left:8px" data-set="riskCell" data-value="">Tout afficher</button>` : ''}</p></div>
       <div class="col">${panel('Probabilité et impact', h`<div class="matrix">${[3, 2, 1].map(p => h`<span>${['', 'Rare', 'Possible', 'Probable'][p]}</span>${[1, 2, 3].map(i => c(p, i))}`)}<span></span><span class="c">Faible</span><span class="c">Moyen</span><span class="c">Fort</span></div><div style="height:10px"></div>`)}<div class="side-panel"><h2 style="margin-bottom:6px">Niveau</h2><p class="muted">Probabilité multipliée par l’impact, de 1 à 9. À partir de 6, le risque est élevé. Le calcul est automatique.</p></div></div></div>`];
   }
   function risk(P, id) {
@@ -313,5 +368,5 @@
   const state = (icon, title, sub, act) => h`<div class="center"><div class="mt-state">${ic(icon, 28)}<strong>${title}</strong><span class="muted" style="max-width:44ch">${sub}</span>${act || ''}</div></div>`;
   const originalRow = (O, id, row_) => { if (!O) return null; const r = (O.rows || {})[row_] || Object.values(O.rows || {}).find(x => x[0] === id); return r ? kv(O.columns.map((c, i) => [c, r[i] ? h`<span class="txt">${r[i]}</span>` : h`<span class="muted">vide</span>`])) : null; };
 
-  window.VIEWS = { h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
+  window.VIEWS = { lotsPage, lot, rules, within, period, h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
 })();

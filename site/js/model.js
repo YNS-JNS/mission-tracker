@@ -4,10 +4,10 @@
   const STATUS = {
     a_faire: ['À faire', 'todo', 0], prete: ['Prête', 'todo', 1], en_cours: ['En cours', 'doing', 2], a_valider: ['À valider', 'review', 3], terminee: ['Terminée', 'done', 4],
     bloquee: ['Bloquée', 'blocked', 5],
-    decidee: ['Décidée', 'done', 4], a_decider: ['À décider', 'review', 0], a_realiser: ['À réaliser', 'review', 0], realisee: ['Réalisée', 'done', 4], peut_attendre: ['Peut attendre', 'todo', 0],
+    decidee: ['Décidée', 'done', 4], a_decider: ['À décider', 'review', 0], non_arbitree: ['Non arbitrée', 'review', 0], a_realiser: ['À réaliser', 'review', 0], realisee: ['Réalisée', 'done', 4], peut_attendre: ['Peut attendre', 'todo', 0],
     a_remplir: ['À remplir', 'todo', 0], remplie: ['Remplie', 'done', 4], franchie: ['Franchie', 'done', 4],
-    specifie: ['Spécifié', 'todo', 0], execute: ['Exécuté', 'review', 3], reussi: ['Réussi', 'done', 4], echoue: ['Échoué', 'blocked', 5],
-    ouvert: ['Ouvert', 'todo', 0], ferme: ['Fermé', 'done', 4],
+    specifie: ['Spécifié', 'todo', 0], implemente: ['Implémenté', 'doing', 2], execute: ['Exécuté', 'review', 3], reussi: ['Réussi', 'done', 4], echoue: ['Échoué', 'blocked', 5],
+    ouvert: ['Ouvert', 'todo', 0], surveille: ['Surveillé', 'review', 1], survenu: ['Survenu', 'blocked', 5], ferme: ['Fermé', 'done', 4],
   };
   const KINDS = { terminee: 'Réalisation', validee: 'Validation', decision: 'Décision', demarree: 'Démarrage', bloquee: 'Blocage', debloquee: 'Déblocage' };
   const PRIORITY = { haute: 'Haute', normale: 'Normale' };
@@ -19,6 +19,14 @@
   const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return isoDay(d); };
   const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
   const list = o => Object.entries(o || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => (a.order || 0) - (b.order || 0));
+  /** Statuses that a register can take, in the order of the work. The first ones still wait for something. */
+  const OPEN = ['a_decider', 'non_arbitree', 'a_realiser', 'en_cours'], MET = ['remplie', 'franchie'];
+  const FLOW = {
+    tasks: ['a_faire', 'prete', 'en_cours', 'a_valider', 'bloquee', 'terminee'], decisions: ['a_decider', 'non_arbitree', 'a_realiser', 'en_cours', 'peut_attendre', 'decidee', 'realisee'],
+    actions: ['a_decider', 'a_realiser', 'en_cours', 'peut_attendre', 'decidee', 'realisee'], tests: ['specifie', 'implemente', 'execute', 'reussi', 'echoue'], risks: ['ouvert', 'surveille', 'survenu', 'ferme'], conditions: ['a_remplir', 'en_cours', 'bloquee', 'remplie', 'franchie'],
+  };
+  /** Statuses in use, with their number, in the order of the work. */
+  const spread = (states, flow) => [...new Set([...flow, ...states])].map(k => [k, states.filter(s => s === k).length]).filter(x => x[1]);
   const num = x => (Number.isFinite(+x) ? +x : 0);
 
   function build(raw, today) {
@@ -66,22 +74,35 @@
     let sum = 0; const curve = Object.keys(perDay).sort().map(day => ({ day, value: sum += perDay[day] }));
 
     const decisions = list(items('decisions')).map(d => {
-      const open = d.status === 'a_decider' || d.status === 'a_realiser';
-      return { ...d, open, late: open && isDay(d.dueDate) && d.dueDate < today, today: open && d.dueDate === today };
+      const open = OPEN.includes(d.status), isDecision = !!d.decisionRow || !(d.actionRow || d.actionTitle); // an item can be a decision, an action, or both
+      return { ...d, open, isDecision, isAction: !!(d.actionRow || d.actionTitle), late: open && isDay(d.dueDate) && d.dueDate < today, today: open && d.dueDate === today };
     });
     const gates = Object.entries(items('gates')).map(([id, g]) => {
-      const conditions = list(g.conditions), filled = conditions.filter(c => c.status === 'remplie').length;
-      return { id, ...g, conditions, filled, total: conditions.length, state: conditions.length && filled === conditions.length ? 'franchie' : 'a_remplir', targetDate: conditions.map(c => c.targetDate).filter(Boolean).sort().pop() || '' };
+      const conditions = list(g.conditions), filled = conditions.filter(c => MET.includes(c.status)).length, all = k => conditions.length > 0 && conditions.every(c => k.includes(c.status));
+      // every condition met makes a gate ready; the owner still has to open it
+      return { id, ...g, conditions, filled, total: conditions.length, state: all(['franchie']) ? 'franchie' : all(MET) ? 'prete' : conditions.some(c => c.status === 'bloquee') ? 'bloquee' : 'a_remplir', targetDate: conditions.map(c => c.targetDate).filter(Boolean).sort().pop() || '' };
     }).sort((a, b) => a.order - b.order);
     const tests = list(items('tests')), risks = list(items('risks')).map(r => ({ ...r, level: num(r.probability) * num(r.impact) }));
     const history = Object.entries(raw.history || {}).map(([id, d]) => ({ id, ...d })).filter(h => toDate(h.at)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
     const updatedAt = [history[0] && history[0].at, meta.updatedAt].filter(Boolean).sort((a, b) => toDate(a) - toDate(b)).pop() || '';
 
+    // lots: the planning unit written on features and tasks. A lot can be used without a record, or recorded without work.
+    const units = features.flatMap(f => [f, ...f.tasks]).filter(x => x.lot), plan = items('lots');
+    for (const f of features) { const urgent = x => x.priority === 'haute' && !x.done; f.critical = urgent(f) || f.tasks.some(urgent); f.tasks.forEach(t => { t.critical = urgent(t); }); }
+    const lots = [...new Set([...list(plan).map(l => l.id), ...units.map(x => x.lot).sort()])].map(id => {
+      const work = units.filter(x => x.lot === id), n = k => work.filter(x => x.state === k).length;
+      return { ...plan[id], id, title: (plan[id] || {}).title || '', planned: !!plan[id], work, total: work.length, done: n('terminee'), doing: n('en_cours') + n('a_valider'), blocked: n('bloquee'), share: work.length ? n('terminee') / work.length : 0 };
+    });
+    const rules = list(items('rules'));
+    const spreads = { tasks: spread(units.map(x => x.state), FLOW.tasks), decisions: spread(decisions.filter(d => d.isDecision).map(d => d.status), FLOW.decisions),
+      actions: spread(decisions.filter(d => d.isAction).map(d => d.actionStatus || d.status), FLOW.actions), tests: spread(tests.map(t => t.status), FLOW.tests) };
+    const topRisks = risks.filter(r => r.status !== 'ferme').sort((a, b) => b.level - a.level || a.order - b.order).slice(0, 5);
+
     // what blocks: missions first, then blocked features of missions that are not blocked themselves
     const blockers = {};
     const block = (b, holds) => {
       const gate = gates.find(g => (b.by || []).includes(g.id) && g.state !== 'franchie'), key = gate ? gate.id : b.reason;
-      (blockers[key] = blockers[key] || { label: gate ? `Porte ${gate.id} fermée, ${gate.filled} ${gate.filled > 1 ? 'conditions' : 'condition'} sur ${gate.total}` : b.reason, missions: [], features: [], gate })[holds.kind].push(holds.ref);
+      (blockers[key] = blockers[key] || { label: gate && gate.state === 'prete' ? `Porte ${gate.id} prête, ouverture à prononcer` : gate ? `Porte ${gate.id} fermée, ${gate.filled} ${gate.filled > 1 ? 'conditions' : 'condition'} sur ${gate.total}` : b.reason, missions: [], features: [], gate })[holds.kind].push(holds.ref);
     };
     missions.filter(m => m.isBlocked).forEach(m => block(m.blocked, { kind: 'missions', ref: m }));
     features.filter(f => f.isBlocked && f.missionRef && !f.missionRef.isBlocked).forEach(f => block(f.blocked, { kind: 'features', ref: f }));
@@ -113,13 +134,15 @@
     risks.forEach(r => put(r.id, 'risk', r.title, '#r-' + r.id, { item: r }));
     features.forEach(f => { put(f.id, 'feature', f.title, '#f-' + f.id, { state: f.state, item: f }); f.tasks.forEach(t => { if (!index[t.id]) put(t.id, 'task', t.title, '#f-' + f.id, { state: t.state, item: t }); }); });
 
+    lots.forEach(l => { if (!index[l.id]) put(l.id, 'lot', l.title ? `Lot ${l.id} : ${l.title}` : 'Lot ' + l.id, '#l-' + l.id, { item: l }); }); // an item always comes before a lot of the same name
+
     // reverse links
     const usedBy = {}; const use = (from, to) => { (usedBy[to] = usedBy[to] || []).includes(from) || usedBy[to].push(from); };
     for (const f of features) for (const it of [f, ...f.tasks]) { (it.deps || []).forEach(x => use(it.id, x)); (it.testIds || []).forEach(x => use(it.id, x)); ((it.blocked || {}).by || []).forEach(x => use(it.id, x)); }
     for (const d of decisions) (d.unlockIds || []).forEach(x => use(d.id, x));
     for (const r of risks) (r.links || []).forEach(x => use(r.id, x));
 
-    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, percent, points, size, current, curve, blockers: Object.values(blockers), signals, index, usedBy, updatedAt };
+    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), signals, index, usedBy, updatedAt };
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
@@ -138,6 +161,8 @@
         ...P.gates.flatMap(g => [doc('Portes', 'gate', g.id, `${g.id} : ${g.title}`, `${g.filled} sur ${g.total} remplies`, '#g-' + g.id, g.state, 'porte'), ...g.conditions.map(c => doc('Portes', 'gate', c.id, c.title, `Condition de ${g.id}`, '#g-' + g.id, c.status, c.expectedProof, c.notes))]),
         ...P.tests.map(t => doc('Tests', 'test', t.id, t.title, `${t.id}, ${t.level}`, '#t-' + t.id, t.status, t.criteria, t.proof, t.notes, t.lots)),
         ...P.risks.map(r => doc('Risques', 'risk', r.id, r.title, `${r.id}, niveau ${r.level}`, '#r-' + r.id, '', r.mitigation, r.notes)),
+        ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminées`, '#l-' + l.id, '', l.notes)),
+        ...P.rules.map(r => doc('Règles du projet', 'rules', r.id, r.title, 'Règle', '#regles', '', r.text)),
         ...P.history.map(h => doc('Historique', 'hist', '', h.text, KINDS[h.kind] || '', h.item && P.index[h.item] ? '#f-' + h.item : '#historique', '', h.at)),
       ];
     }
@@ -149,6 +174,6 @@
     }).filter(Boolean).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.d);
   }
 
-  const MODEL = { STATUS, KINDS, PRIORITY, build, search, fold, isoDay, isDay, toDate, addDays, daysBetween };
+  const MODEL = { STATUS, FLOW, KINDS, PRIORITY, build, search, fold, isoDay, isDay, toDate, addDays, daysBetween };
   if (typeof module !== 'undefined' && module.exports) module.exports = MODEL; else root.MODEL = MODEL;
 })(typeof window === 'undefined' ? globalThis : window);

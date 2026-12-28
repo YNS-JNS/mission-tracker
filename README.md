@@ -1,6 +1,6 @@
 # Mission Tracker
 
-A read-only web page that shows where one project stands: progress, roadmap, Gantt, features, decisions, gates, tests, risks, history and reports. The interface is in French, in a dark or light theme, on desktop, tablet and phone.
+A read-only web page that shows where one project stands: progress, roadmap, Gantt, features, lots, decisions, gates, tests, risks, project rules, history and reports. The interface is in French, in a dark or light theme, on desktop, tablet and phone.
 
 This repository holds **code only**. The sample project in `site/demo/project.json` is fictive. Real project data never goes here.
 
@@ -27,10 +27,10 @@ npm test
 | Command | What it checks |
 | --- | --- |
 | `npm run check` | No secret, address, phone number or unexpected file, in the files and in the whole Git history |
-| `npm run test:model` | The calculations: progress, delays, gates, warnings, search |
+| `npm run test:model` | The calculations: progress, delays, lots, gates, warnings, search |
 | `npm run test:database` | Who reads, who writes, what the database refuses, and a real restore of a backup |
 | `npm run test:server` | What the assistant can read and write, and what the server refuses |
-| `npm run test:app` | Every page in a real browser at three widths, links, exports, hostile text, error states, sign-in, access list and the page that accepts an application |
+| `npm run test:app` | Every page in a real browser at three widths, links, filters, sorting, exports, hostile text, error states, sign-in, access list and the page that accepts an application |
 
 GitHub runs the same checks on each push, on every branch.
 

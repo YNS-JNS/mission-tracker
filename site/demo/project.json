@@ -312,7 +312,11 @@
    "targetStart": "2026-03-02",
    "targetEnd": "2026-03-06",
    "lot": "L5",
-   "sourceId": "OUV-1"
+   "sourceId": "OUV-1",
+   "deps": [
+    "L3"
+   ],
+   "depsText": "L3"
   }
  },
  "history": {
@@ -440,7 +444,7 @@
       "G0-1": {
        "order": 1,
        "title": "Budget voté",
-       "status": "remplie",
+       "status": "franchie",
        "expectedProof": "Délibération",
        "targetDate": "2025-11-28",
        "actualDate": "2025-11-28",
@@ -558,6 +562,47 @@
      "ownerRole": "Technique",
      "status": "ouvert",
      "originalRow": 6
+    }
+   }
+  },
+  "lots": {
+   "items": {
+    "L1": {
+     "order": 1,
+     "title": "Catalogue",
+     "plannedStart": "2025-12-01",
+     "plannedEnd": "2025-12-12"
+    },
+    "L2": {
+     "order": 2,
+     "title": "Comptes lecteurs",
+     "plannedStart": "2025-12-15",
+     "plannedEnd": "2025-12-24"
+    },
+    "L3": {
+     "order": 3,
+     "title": "Réservation en ligne",
+     "plannedStart": "2026-01-05",
+     "plannedEnd": "2026-01-30"
+    },
+    "L4": {
+     "order": 4,
+     "title": "Borne en salle",
+     "plannedText": "Selon la porte G1"
+    }
+   }
+  },
+  "rules": {
+   "items": {
+    "calendrier": {
+     "order": 1,
+     "title": "Calendrier",
+     "text": "Les dates sont indicatives.\nUne porte n’est jamais franchie pour tenir une date."
+    },
+    "tests": {
+     "order": 2,
+     "title": "Tests",
+     "text": "Un test n’est réussi qu’avec une preuve d’exécution."
     }
    }
   }

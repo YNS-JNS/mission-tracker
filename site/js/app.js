@@ -3,15 +3,15 @@
 (function () {
   'use strict';
   const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
-  const NAV = [['dash', 'Tableau de bord', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['list', 'Fonctionnalités', 'fonctionnalites'], ['hist', 'Historique', 'historique'], ['doc', 'Comptes rendus', 'comptes-rendus']];
-  const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques']];
+  const NAV = [['dash', 'Tableau de bord', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['list', 'Fonctionnalités', 'fonctionnalites'], ['lot', 'Lots', 'lots'], ['hist', 'Historique', 'historique'], ['doc', 'Comptes rendus', 'comptes-rendus']];
+  const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques'], ['rules', 'Règles du projet', 'regles']];
   const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'];
   const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
-  const S = { featView: 'tableau', featTab: 'toutes', filters: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
+  const S = { featView: 'tableau', featTab: 'toutes', filters: {}, regs: {}, sort: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
   let raw = null, P = null, problem = '', who = '', stale = false, timer = 0, originals = {}, opened = false;
 
   // ---------- navigation
-  const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
+  const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|l|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', l: 'lots', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
   const light = () => document.documentElement.dataset.look === 'light';
   const link = ([i, l, p], on, n) => h`<a href="#${p}"${on ? raw_(' aria-current="page"') : ''}>${ic(i)}<span>${l}</span>${n ? h`<b>${n}</b>` : ''}</a>`;
   const owner = () => !!(P && SOURCE.account && SOURCE.account.owner);
@@ -20,7 +20,7 @@
     const r = route().page, open = P ? P.decisions.filter(d => d.open).length : 0, themeB = h`<button type="button" data-act="theme">${ic(light() ? 'moon' : 'sun')}${light() ? 'Thème sombre' : 'Thème clair'}</button>`;
     const regs = REG.map(x => link(x, r === x[2], x[2] === 'decisions' ? open : 0));
     $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div>${account()}${themeB}`);
-    $('morenav').innerHTML = out([[NAV[3], NAV[4], NAV[5]].map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
+    $('morenav').innerHTML = out([NAV.slice(3).map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
     const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Gantt', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
     $('bottom').innerHTML = out([b.map(([i, l, p]) => h`<a href="#${p}"${p === r ? raw_(' aria-current="page"') : ''}>${ic(i, 21)}${l}</a>`), h`<button type="button" data-act="more"${inB ? '' : raw_(' aria-current="page"')}>${ic('menu', 21)}Plus</button>`]);
   }
@@ -28,8 +28,8 @@
   // ---------- rendering
   function page() {
     const r = route();
-    if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id);
-    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
+    if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id); if (r.kind === 'l') return V.lot(P, r.id);
+    const views = { tableau: () => V.dashboard(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
     return (views[r.page] || views.tableau)();
   }
   function render(keep) {
@@ -59,7 +59,7 @@
   /** A new address: open what it names, go back to the top. */
   function enter(first) {
     const r = route(); if (r.kind === 'mission') S.open.add(+r.id);
-    if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; }
+    if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; if (d && !V.within(P, S, 'decisions')(d)) S.regs.decisions = {}; }
     const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
     render(list); document.querySelectorAll('dialog[open]').forEach(d => d.close());
     if (r.kind === 'mission' && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView({ block: 'start' });
@@ -90,6 +90,8 @@
     'access-ask': el => { S.removing = el.dataset.value; render(true); }, 'access-remove': el => members(() => SOURCE.access.remove(el.dataset.value), 'Accès retiré.'),
     fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
     kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },
+    ...Object.fromEntries(['decisions', 'portes', 'tests', 'risques'].map(p => ['clear-' + p, () => { S.regs[p] = {}; render(true); }])),
+    sort: el => { const [p, i] = el.dataset.value.split(':'), was = S.sort[p] || {}; S.sort[p] = was.col !== +i ? { col: +i } : was.down ? {} : { col: +i, down: true }; render(true); }, // up, down, then the usual order
     'clear-filters': () => { S.filters = {}; S.featTab = 'toutes'; render(true); },
     'copy-link': () => copy(location.href, 'Lien copié.'), 'copy-report': () => copy(EXPORTS.text(P, V.report(P, S.report)), 'Compte rendu copié.'),
     'pdf-report': () => save(() => EXPORTS.pdf('report', P, S), 'PDF'), 'pdf-roadmap': () => save(() => EXPORTS.pdf('roadmap', P, S), 'PDF'),
@@ -100,7 +102,7 @@
     if (e.target.matches('dialog')) e.target.close();
     const l = e.target.closest('a[href^="#"]'); if (l && l.getAttribute('href') === location.hash) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); const m = /^#mission-(\d+)$/.exec(location.hash); if (m) { S.open.add(+m[1]); render(true); } }
   });
-  document.addEventListener('input', e => { if (e.target.id === 'address') S.address = e.target.value; const k = e.target.dataset && e.target.dataset.filter; if (!k) return; if (k === 'histPeriod') S.histPeriod = e.target.value; else S.filters[k] = e.target.value; render(true); });
+  document.addEventListener('input', e => { if (e.target.id === 'address') S.address = e.target.value; const reg = e.target.dataset && e.target.dataset.reg; if (reg) { const [p, f] = reg.split(':'); S.regs[p] = { ...S.regs[p], [f]: e.target.value }; render(true); return; } const k = e.target.dataset && e.target.dataset.filter; if (!k) return; if (k === 'histPeriod') S.histPeriod = e.target.value; else S.filters[k] = e.target.value; render(true); });
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     if (e.key === ' ' && e.target.matches('a[role=button]')) { e.preventDefault(); e.target.click(); }
@@ -111,7 +113,7 @@
     if (d.dataset.orig && d.open) showOriginal(d);
   }, true);
   async function showOriginal(d) { // the copy of the sheet is read only when someone opens a row
-    const k = d.dataset.orig, box = d.querySelector('.orig-body');
+    const k = (P.meta.finalCopy ? 'final-' : '') + d.dataset.orig, box = d.querySelector('.orig-body');
     try { if (!originals[k]) originals[k] = await SOURCE.original(k); const r = V.originalRow(originals[k], d.dataset.id, d.dataset.row); box.innerHTML = r ? out(r) : 'Cette ligne n’est pas dans la copie du classeur.'; box.classList.toggle('muted', !r); } catch (e) { box.textContent = 'La ligne ne se charge pas. Refermez puis rouvrez pour réessayer.'; }
   }
 

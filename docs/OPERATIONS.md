@@ -12,7 +12,7 @@
 
 ## Let an assistant update the project
 
-1. Publish the site with `site/autoriser.html`, and run `supabase/migrations/20261229000000_pilot.sql`.
+1. Publish the site with `site/autoriser.html`, and run the files of `supabase/migrations/` that are not in the database yet, in order.
 2. Deploy the Edge Function `pilot` from `supabase/functions/pilot/`, with the entry point `index.ts` and **Verify JWT** off: the function answers unsigned requests itself, to say where to sign in, and the database verifies every token.
 3. Authentication > OAuth Server: turn it on, set the authorization path to `/autoriser.html`, and leave **dynamic registration off**.
 4. Authentication > OAuth Apps: add one **public** client with the redirect address of the assistant, for Claude `https://claude.ai/api/mcp/auth_callback`.
@@ -20,6 +20,25 @@
 6. In the assistant, add a connector to `https://<project>.supabase.co/functions/v1/pilot` with this client id and no secret, then sign in as the owner.
 
 To stop it at once: `delete from private.pilots;`. The approval is not part of a backup: after a restore, repeat steps 2 to 6.
+
+## Change the project without the assistant
+
+Only for the day the assistant is not available. The site writes nothing, on purpose.
+
+1. Run the `backup` workflow of the private repository and wait for it to be green.
+2. In the SQL editor, read the item: `select data -> 'status', version from public.documents where collection = 'features' and id = '<id>';`
+3. Change one field, in a transaction, and look before you keep it:
+   ```sql
+   begin;
+   update public.documents set data = jsonb_set(data, '{status}', '"en_cours"') where collection = 'features' and id = '<id>' and version = <version read>;
+   select * from private.gaps();   -- nothing new here
+   commit;                         -- or: rollback;
+   ```
+4. The database records the change by itself. History and original copies stay locked: add a new event, never edit one.
+
+## Before and after a large change
+
+Migration, import, or more than a few items at once: run the `backup` workflow, make the change in one transaction, compare, then run the `backup` workflow again. Each backup is a commit, so every earlier state stays available.
 
 ## Publish
 
