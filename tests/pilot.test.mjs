@@ -106,8 +106,32 @@ test('adding a feature, a task or a risk', async () => {
   const f = (await doc('features/OUV-2')).data, orders = (await db.query("select (data ->> 'order')::int n from public.documents where collection = 'features'")).rows.map(r => r.n); assert.equal(f.order, Math.max(...orders)); assert.equal(orders.filter(o => o === f.order).length, 1);
   assert.equal((await doc('features/BOR-1')).data.tasks.ecran.order, 1); assert.equal((await doc('registers/risks')).data.items['R-9'].order, 4);
   for (const [op, re] of [[{ target: 'features/OUV-2', set: { title: 'x', status: 'a_faire', mission: 'm05' } }, /already exists/], [{ target: 'features/BOR-1/tasks/ecran', set: { title: 'x', status: 'a_faire' } }, /already exists/], [{ target: 'features/N-1', set: { title: 'x', status: 'a_faire' } }, /mission is needed/],
-    [{ target: 'features/N-1', set: { title: 'x', status: 'a_faire', mission: 'm99' } }, /mission does not exist/], [{ target: 'features/N-1/tasks/a', set: { title: 'x', status: 'a_faire' } }, /does not exist/], [{ target: 'missions/m06', set: { title: 'x' } }, /cannot be added/], [{ target: 'registers/risks/items/R-10', set: { title: 'x', status: 'ouvert' } }, /probability is needed/],
+    [{ target: 'features/N-1', set: { title: 'x', status: 'a_faire', mission: 'm99' } }, /mission does not exist/], [{ target: 'features/N-1/tasks/a', set: { title: 'x', status: 'a_faire' } }, /does not exist/], [{ target: 'missions/m06', set: { title: 'x' } }, /size is needed/], [{ target: 'missions/m03', set: { title: 'x', size: 1 } }, /already exists/], [{ target: 'missions/m06', set: { title: 'x', size: 4 } }, /not valid/], [{ target: 'meta/state', set: { sheet: null } }, /cannot be added/], [{ target: 'registers/rules/items/x', set: { title: 'x' } }, /text is needed/], [{ target: 'registers/risks/items/R-10', set: { title: 'x', status: 'ouvert' } }, /probability is needed/],
     [{ target: 'registers/gates/items/G9/conditions/G9-1', set: { title: 'x', status: 'a_remplir' } }, /parent does not exist/], [{ target: 'features/N-1', set: { title: 'x', status: 'a_faire', mission: 'm05', deps: ['RES-99'] } }, /unknown: RES-99/]]) await refused(write([{ do: 'add', ...op }]), re);
+});
+const inside = async (path, set) => ({ do: 'change', target: path, version: await version(path.split('/').slice(0, 2).join('/')), set });
+test('adding a mission, a lot and a rule', async () => {
+  await write([{ do: 'add', target: 'missions/m06', set: { title: 'Suite', size: 2, deps: ['m05'] } }, { do: 'add', target: 'registers/lots/items/L6', set: { title: 'Suite', plannedText: 'À définir' } }, { do: 'add', target: 'registers/rules/items/dates', set: { title: 'Dates', text: 'Une ligne.\nUne autre.' } },
+    { do: 'add', target: 'features/SUI-1', set: { title: 'Premier pas', status: 'a_faire', mission: 'm06', lot: 'L6', deps: ['L6', 'L3'] } }]);
+  const m = (await doc('missions/m06')).data; assert.equal(m.order, 6); assert.equal(m.size, 2); assert.equal((await doc('registers/lots')).data.items.L6.order, 5);
+  await refused(write([await change('missions/m06', { size: 3 })]), /size cannot be written/); await refused(write([await change('features/SUI-1', { deps: ['L99'] })]), /unknown: L99/); await refused(write([await inside('registers/rules/items/dates', { text: null })]), /cannot be removed/);
+  await write([await change('features/SUI-1', { deps: ['L5'] })]); // a lot named by a feature is known, even without a record
+  await refused(write([{ do: 'add', target: 'missions/m07', set: { title: 'Finie', size: 1, finishedAt: DAY } }]), /event for the history/);
+});
+test('milestones: one more, moved or reached, never lost', async () => {
+  const was = (await doc('meta/state')).data.milestones, more = { date: LATER, label: 'Bilan', done: false }, set = async milestones => write([await change('meta/state', { milestones })]);
+  await set([...was, more]); assert.equal((await doc('meta/state')).data.milestones.length, was.length + 1); await set([...was, { ...more, date: DAY, done: true }]);
+  for (const list of [was, [...was, { ...more, label: 'Autre' }]]) await refused(set(list), /cannot be removed or renamed/);
+  for (const list of [[], 'x', [...was, more, more], [...was, { ...more, date: 'demain' }], [...was, { ...more, label: '' }], [...was, { ...more, done: 'oui' }], [...was, { ...more, who: 'x' }], [...was, 1], null]) await refused(set(list), /not valid|cannot be removed/);
+});
+test('every status of the planning, and a gate that only the last step opens', async () => {
+  const g = id => 'registers/gates/items/G1/conditions/' + id, ev = event('Porte G1', { kind: 'validee', item: 'G1' });
+  for (const status of ['en_cours', 'bloquee', 'a_remplir']) await write([await inside(g('G1-1'), { status })]);
+  await refused(write([await inside(g('G1-2'), { status: 'franchie' })], ev), /its gate is not open/); await refused(write([await inside(g('G1-1'), { status: 'franchie' })], ev), /needs its date/);
+  const v = await version('registers/gates'), open = (id, more) => ({ do: 'change', target: g(id), version: v, set: { status: 'franchie', ...more } });
+  await refused(write([open('G1-1', { actualDate: DAY }), open('G1-2')]), /event for the history/); await write([open('G1-1', { actualDate: DAY }), open('G1-2')], ev);
+  await write([await inside('registers/tests/items/T-04', { status: 'implemente' })]); await write([await inside('registers/decisions/items/DEC-2', { status: 'non_arbitree', actionStatus: 'en_cours' })]);
+  await refused(write([await inside('registers/decisions/items/DEC-2', { actionStatus: 'non_arbitree' })]), /not valid/); const risk = (await doc('registers/risks')).data.items; for (const status of ['surveille', 'survenu', 'ferme']) await write([await inside('registers/risks/items/' + Object.keys(risk)[0], { status })]);
 });
 test('what cannot be written', async () => {
   for (const [set, re] of [[{ order: 1 }, /order cannot be written/], [{ mission: 'm01' }, /mission cannot be/], [{ tasks: {} }, /tasks cannot be/], [{ proofs: [] }, /proofs cannot be/], [{ sourceId: 'x' }, /cannot be/], [{ title: null }, /cannot be removed/], [{ status: null }, /cannot be removed/], [{ tasks: null }, /cannot be removed/], [{ proofs: null }, /cannot be removed/],

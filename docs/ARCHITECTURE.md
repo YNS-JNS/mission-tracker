@@ -51,7 +51,7 @@ One assistant, approved by the owner, updates the project over the Model Context
 - **Sign-in.** The assistant is an OAuth client of Supabase. The owner signs in with GitHub and accepts it on `site/autoriser.html`. Supabase writes the client's id in the token.
 - **Server.** `supabase/functions/pilot/server.js` offers five tools: `read_project`, `list_items`, `read_items`, `try_update`, `update_project`. It passes the caller's token to the database and holds no key.
 - **Rules.** `public.pilot_write` checks that the caller is the owner through an approved client, then each field and value, the version that was read, and that the project has no new gap: a finished item without a date or a proof, an unknown id, a finished mission with open features. The change and its line of history are written together, or not at all.
-- **Out of reach.** No delete, no change to history, to original sheets, to the size or number of missions, or to the access list. Those stay with the database administrator.
+- **Out of reach.** No delete, no change to history, to original sheets, to the size of a mission once it exists, or to the access list. A milestone can be moved, not removed. A gate opens only with every condition met, dated, and a line of history. Those stay with the database administrator.
 
 ## Choices
 

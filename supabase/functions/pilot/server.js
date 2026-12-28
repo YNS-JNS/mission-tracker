@@ -1,9 +1,9 @@
 // Pilot server: lets one approved assistant read the project and update it, over the Model Context Protocol (MCP).
 // It holds no right and no secret. Each request carries the token of the owner's sign-in; it is passed to the database, which
-// verifies it and decides. See supabase/migrations/20261229000000_pilot.sql for what can be written.
+// verifies it and decides. See the last pilot_write in supabase/migrations/ for what can be written.
 // Answers both ways of speaking MCP over HTTP: with a handshake (2025 versions) and without (2026-07-28).
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
-const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.0.0' }, META = 'io.modelcontextprotocol/';
+const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.1.0' }, META = 'io.modelcontextprotocol/';
 const ORIGINS = ['https://claude.ai', 'https://claude.com']; // a browser page from anywhere else is refused
 const MAX_BODY = 300_000, WAIT = 8000, PART = '[A-Za-z0-9][A-Za-z0-9._-]{0,79}';
 const INSTRUCTIONS = `One project, updated only through update_project; the team reads it on a site.
@@ -13,12 +13,15 @@ Nothing can be deleted, and the history cannot be corrected: write it right the 
 
 const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days cannot be in the future; ids are lists of item ids.
 - features/ID and features/ID/tasks/ID: title, status (a_faire, prete, en_cours, a_valider, terminee), priority (haute, normale), summary, description, acceptance, notes, startedAt and finishedAt (past), targetStart, targetEnd, targetSource (estimation, classeur), blocked {reason, by: ids, since}, deps and testIds (ids), lot, ownerRole, references. A feature also has sheetGap, and mission (only when it is added).
-- missions/ID (change only): title, short, objective, waiting, remaining, startedAt, finishedAt (past), targetStart, targetEnd, targetSource (estimation, classeur), blocked, deps.
-- registers/decisions/items/ID: title, status and actionStatus (a_decider, a_realiser, peut_attendre, decidee, realisee), dueDate, dueText, decidedAt (past), ownerRole, lots, notes, unlocks, unlockIds, gateIds, gateText, actionTitle, actionDescription, actionNotes, actionDoneAt (past).
-- registers/gates/items/ID/conditions/ID: title, status (a_remplir, remplie), ownerRole, notes, targetDate, actualDate (past), expectedProof, links (ids).
-- registers/tests/items/ID: title, level, status (specifie, execute, reussi, echoue), lots, notes, criteria, implementedAt and executedAt (past), result, proof.
-- registers/risks/items/ID: title, probability and impact (1 to 3), mitigation, ownerRole, status (ouvert, ferme), notes, links (ids).
-- meta/state (change only): sheet {done, total, at}.
+- missions/ID: title, short, size (1 to 3, only when it is added), objective, waiting, remaining, startedAt, finishedAt (past), targetStart, targetEnd, targetSource (estimation, classeur), blocked, deps.
+- registers/decisions/items/ID: title, status and actionStatus (a_decider, a_realiser, en_cours, peut_attendre, decidee, realisee; status also non_arbitree), dueDate, dueText, decidedAt (past), ownerRole, lots, notes, unlocks, unlockIds, gateIds, gateText, actionTitle, actionDescription, actionNotes, actionDoneAt (past).
+- registers/gates/items/ID/conditions/ID: title, status (a_remplir, en_cours, bloquee, remplie, franchie), ownerRole, notes, targetDate, actualDate (past), expectedProof, links (ids).
+- registers/tests/items/ID: title, level, status (specifie, implemente, execute, reussi, echoue), lots, notes, criteria, implementedAt and executedAt (past), result, proof.
+- registers/risks/items/ID: title, probability and impact (1 to 3), mitigation, ownerRole, status (ouvert, surveille, survenu, ferme), notes, links (ids).
+- registers/lots/items/ID: title, plannedStart, plannedEnd, plannedText, notes. ID is the code written in the lot field of features and tasks.
+- registers/rules/items/ID: title, text. Rules of the project, shown to the team.
+- meta/state (change only): sheet {done, total, at}, milestones: the whole list of {date, label, done}; none can be removed or renamed.
+A gate is open when all its conditions are franchie, once the owner has said so; remplie only means ready.
 Finished needs its date and a proof; a feature needs all its tasks finished, a mission all its features. A blocked item cannot be finished.`;
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const text = description => ({ type: 'string', description }), choice = (...values) => ({ type: 'string', enum: values });
@@ -36,7 +39,7 @@ const UPDATE = object({
   }, ['kind', 'text']), description: 'The line added to the history. Required when something becomes finished, decided or met.' },
 }, ['operations']);
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const KINDS = ['missions', 'features', 'tasks', 'decisions', 'conditions', 'tests', 'risks', 'history'];
+const KINDS = ['missions', 'features', 'tasks', 'decisions', 'conditions', 'tests', 'risks', 'lots', 'rules', 'history'];
 export const TOOLS = [
   { name: 'read_project', title: 'Lire l’état du projet', description: 'Progress, missions, work under way, blocked items and the last events.', inputSchema: object({}), annotations: READ },
   { name: 'list_items', title: 'Lister des éléments', description: 'Target, title and status of every item of one kind. For the history: the last 100 events.', inputSchema: object({ kind: choice(...KINDS), open_only: { type: 'boolean', description: 'Leave out what is finished, decided, met, passed or closed.' } }, ['kind']), annotations: READ },
@@ -65,7 +68,7 @@ function database({ url, key, fetch }, token) {
   };
 }
 
-const list = map => Object.entries(map || {}), CLOSED = ['terminee', 'decidee', 'realisee', 'remplie', 'reussi', 'ferme'];
+const list = map => Object.entries(map || {}), CLOSED = ['terminee', 'decidee', 'realisee', 'remplie', 'franchie', 'reussi', 'ferme'];
 const work = rows => rows.flatMap(r => [{ target: 'features/' + r.id, ...r.data }, ...list(r.data.tasks).map(([id, t]) => ({ target: `features/${r.id}/tasks/${id}`, ...t }))]);
 const line = ({ target, title, status, blocked, targetEnd }) => ({ target, title, status, ...(blocked && { blocked: blocked.reason }), ...(targetEnd && { targetEnd }) });
 const byOrder = (a, b) => (a.data.order || 0) - (b.data.order || 0);
@@ -96,7 +99,7 @@ const RUN = {
   async read_items({ targets }, db) {
     if (!Array.isArray(targets) || !targets.length || targets.length > 30) throw new Refusal('targets must be a list of 1 to 30 targets');
     const wanted = targets.map(t => {
-      const m = typeof t === 'string' && new RegExp(`^(?:(missions|features)/(${PART})(?:/(tasks)/(${PART}))?|(registers)/(decisions|tests|risks|gates)/(items)/(${PART})(?:/(conditions)/(${PART}))?|(meta)/(state))$`).exec(t);
+      const m = typeof t === 'string' && new RegExp(`^(?:(missions|features)/(${PART})(?:/(tasks)/(${PART}))?|(registers)/(decisions|tests|risks|gates|lots|rules)/(items)/(${PART})(?:/(conditions)/(${PART}))?|(meta)/(state))$`).exec(t);
       if (!m) throw new Refusal(`unknown target: ${String(t).slice(0, 120)}`); const [collection, id, ...place] = m.slice(1).filter(Boolean); return { target: t, collection, id, place };
     });
     const names = [...new Set(wanted.map(w => `and(collection.eq.${w.collection},id.eq."${w.id}")`))].join(','), rows = await db.rows('select=collection,id,version,data&or=' + encodeURIComponent(`(${names})`));
