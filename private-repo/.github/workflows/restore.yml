@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      PGHOST: REPLACE_WITH_POOLER_HOST
+      PGHOST: ${{ vars.POOLER_HOST }} # Supabase, Connect, Session pooler
       PGPORT: 5432
       PGDATABASE: postgres
       PGUSER: postgres.REPLACE_WITH_PROJECT_ID

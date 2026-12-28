@@ -11,6 +11,7 @@ async function open(hash = '', opt = {}, prepare) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opt }), page = await context.newPage(), problems = [], outside = [];
   page.on('pageerror', e => problems.push(String(e))); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
   page.on('request', r => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob):/.test(u)) outside.push(u); });
+  await page.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.CONFIG = { url: '', key: '', providers: [] };" })); // the sample, whatever the site is connected to
   if (prepare) await prepare(page);
   await page.goto(site.url + (hash && '#' + hash)); await page.waitForSelector('h1, .mt-state');
   return { page, problems, outside, text: () => page.innerText('#main'), close: () => context.close() };

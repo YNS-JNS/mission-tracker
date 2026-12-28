@@ -3,7 +3,8 @@
 //   npm run configure -- sample
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-const file = p => new URL('../site/' + p, import.meta.url), SOURCES = /connect-src [^;"]*/;
+const file = p => new URL('../site/' + p, import.meta.url);
+export const SOURCES = /connect-src [^;"]*/; // the address part of the page's security policy
 export const sources = url => 'connect-src ' + ["'self'", ...(url ? [url, url.replace('https:', 'wss:')] : [])].join(' ');
 /** Refuses anything but a project address and a publishable key: a secret key must never reach the site. */
 export function check(url, key, providers) {

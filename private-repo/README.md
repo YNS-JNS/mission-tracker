@@ -9,6 +9,8 @@ Template of a second repository, which must stay **private**: it receives the re
 | `supabase.crt` | Certificate of the database server, downloaded from Supabase (public) |
 | `data/latest.json` | Last backup, with the project, the access list and the record of changes |
 
+One variable, `POOLER_HOST`: the host shown in Supabase under **Connect > Session pooler**.
+
 Two secrets, set by the owner in **Settings > Secrets and variables > Actions**, never in a file:
 
 - `BACKUP_PASSWORD`: password of the `tracker_backup` account, which can only export.

@@ -8,10 +8,11 @@ permissions:
 concurrency: backup
 jobs:
   backup:
+    if: github.event_name == 'workflow_dispatch' || vars.POOLER_HOST != '' # quiet until the installation is done
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      PGHOST: REPLACE_WITH_POOLER_HOST
+      PGHOST: ${{ vars.POOLER_HOST }} # Supabase, Connect, Session pooler
       PGPORT: 5432
       PGDATABASE: postgres
       PGUSER: tracker_backup.REPLACE_WITH_PROJECT_ID

@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { database } from './database.mjs';
 import { fromProject } from '../../scripts/backup.mjs';
-import { sources } from '../../scripts/configure.mjs';
+import { SOURCES, sources } from '../../scripts/configure.mjs';
 export const URL_ = 'https://abcdefghijklmnopqrst.supabase.co';
 const uuid = n => `00000000-0000-4000-8000-00000000000${n}`, b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 export const PEOPLE = { owner: 1, reader: 2, stranger: 3 };
@@ -19,7 +19,7 @@ export async function supabase() {
   const prepare = ({ who, next, refuse } = {}) => async page => {
     const calls = []; page.calls = calls; let push = null; page.change = () => push && push();
     await page.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.CONFIG = { url: '${URL_}', key: 'sb_publishable_test', providers: ['github', 'google'] };` }));
-    await page.route(u => u.pathname === '/', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(sources(''), () => sources(URL_)) }); });
+    await page.route(u => u.pathname === '/', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(SOURCES, () => sources(URL_)) }); });
     if (who) await page.addInitScript(s => { if (!sessionStorage.getItem('once')) { localStorage.setItem('mt2-session', s); sessionStorage.setItem('once', '1'); } }, JSON.stringify(session(who)));
     await page.routeWebSocket(u => u.href.startsWith(URL_.replace('https', 'wss')), ws => ws.onMessage(m => {
       const [join, ref, topic, event] = JSON.parse(m), send = (e, payload, r = null) => ws.send(JSON.stringify([join, r, topic, e, payload]));
