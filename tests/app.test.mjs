@@ -91,10 +91,14 @@ test('motion follows the reader, never a refresh, and stops when the system asks
   await s.page.fill('#risques-texte', 'a'); assert.equal(await moving(s), 0, 'typing does not move the list'); await s.page.keyboard.press('Control+k'); assert.ok(await moving(s) > 0); await s.close();
   const c = await open('tableau', { reducedMotion: 'reduce' }); await c.page.keyboard.press('Control+k'); assert.equal(await moving(c), 0); assert.deepEqual(c.problems, []); await c.close();
 });
-test('another page turns like a leaf, forwards or backwards, quickly, and the last one asked for wins', async () => {
-  const s = await open('tableau', { reducedMotion: 'no-preference' }), go = h => s.page.evaluate(x => { location.hash = x; }, h), leaf = () => s.page.evaluate(() => document.getAnimations().filter(a => a.animationName === 'leaf').map(a => [a.effect.pseudoElement, a.effect.getComputedTiming().duration])); await s.page.waitForTimeout(700);
-  const turned = async (h, title) => { await go(h); await s.page.waitForSelector(`h1:text-is("${title}")`); await s.page.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'leaf')); const l = await leaf(); await s.page.waitForFunction(() => !document.getAnimations().length, null, { timeout: 1500 }); return l; };
-  assert.deepEqual(await turned('risques', 'Risques'), [['::view-transition-old(root)', 340]]); assert.deepEqual(await turned('gantt', 'Chronologie'), [['::view-transition-new(root)', 340]]);
+test('another page glides in the direction of the menu, the mark follows, and the last one asked for wins', async () => {
+  const s = await open('tableau', { reducedMotion: 'no-preference' }), go = h => s.page.evaluate(x => { location.hash = x; }, h); await s.page.waitForTimeout(700);
+  const seen = async (h, title) => {
+    await go(h); await s.page.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'page-in')); await s.page.waitForSelector(`h1:text-is("${title}")`);
+    const r = await s.page.evaluate(() => { const all = document.getAnimations(), end = Math.max(...all.map(a => a.effect.getComputedTiming().endTime)), mark = all.find(a => a.effect.pseudoElement === '::before'); return [document.documentElement.dataset.go, end <= 300, mark && mark.effect.target.textContent.trim(), Math.sign(parseFloat(mark?.effect.getKeyframes()[0].transform.slice(11)))]; });
+    await s.page.waitForFunction(() => !document.getAnimations().length, null, { timeout: 1500 }); return r;
+  };
+  assert.deepEqual(await seen('risques', 'Risques'), ['next', true, 'Risques', -1]); assert.deepEqual(await seen('gantt', 'Chronologie'), ['back', true, 'Chronologie', 1]);
   await s.page.evaluate(() => { for (const h of ['lots', 'tests', 'regles', 'historique']) { location.hash = h; } }); await s.page.waitForSelector('h1:text-is("Activité")'); await s.page.waitForTimeout(500); assert.equal(await s.page.innerText('h1'), 'Activité'); assert.equal(await s.page.title(), 'Activité, Mission Tracker'); assert.equal(await s.page.evaluate(() => scrollY), 0);
   await s.page.evaluate(() => { document.startViewTransition = undefined; }); await go('lots'); await s.page.waitForSelector('h1:text-is("Avancement par lot")'); assert.deepEqual(s.problems, []); await s.close();
 });

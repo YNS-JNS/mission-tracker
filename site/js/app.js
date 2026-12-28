@@ -29,13 +29,17 @@
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   const move_ = (el, frames, duration) => { if (el && !calm.matches) el.animate(frames, { duration, easing: 'cubic-bezier(.2,.7,.3,1)' }); };
   const settle = el => move_(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 170);
-  /** Turns the page like the leaf of a book: towards the left for what comes later in the menu, back for what comes before.
-   *  The browser animates a picture of the old page, so the new one is ready at once. Without that ability, it just settles. */
+  /** Going to another page: it glides in from below for what comes later in the menu, from above for what comes before, and the
+   *  mark of the menu slides along to its new place. The browser fades a picture of the old page, so the new one is ready at once. */
   const place = r => [...NAV, ...REG, ACCESS].findIndex(x => x[2] === r.page) * 2 + (r.kind ? 1 : 0);
-  function turn(from, to, draw) {
+  function glide(from, to, draw) {
     if (calm.matches || !document.startViewTransition) { draw(); settle($('main')); return; }
-    document.documentElement.dataset.turn = place(to) < place(from) ? 'back' : 'next';
-    document.startViewTransition(draw).ready.catch(() => { /* a hidden tab, or another page asked meanwhile: nothing to animate */ });
+    const mark = () => $('side').querySelector('[aria-current]'), top = () => mark()?.getBoundingClientRect().top;
+    document.documentElement.dataset.go = place(to) < place(from) ? 'back' : 'next';
+    document.startViewTransition(() => {
+      const was = top(); draw(); const by = was - top();
+      if (by) mark().animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)', pseudoElement: '::before' });
+    }).ready.catch(() => { /* a hidden tab, or another page asked meanwhile: nothing to animate */ });
   }
   const LISTS = '#main .scroll,#main .kan,#main .gantt,#main .reg,#main .paper';
 
@@ -78,7 +82,7 @@
     const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
     const same = from && from.page === r.page && ['g', 'mission'].includes(r.kind);
-    if (first || list || same) { show(r, first, list, y); settle(first ? $('main') : list ? document.querySelector('.sticky') : null); } else turn(from || r, r, () => { if (P) show(r, first, list, y); });
+    if (first || list || same) { show(r, first, list, y); settle(first ? $('main') : list ? document.querySelector('.sticky') : null); } else glide(from || r, r, () => { if (P) show(r, first, list, y); });
     if (first) move_(document.querySelector('.score .mt-line'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], 600);
     if (r.page === 'acces' && owner()) members();
     const all = [...NAV, ...REG, ACCESS].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
