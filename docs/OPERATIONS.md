@@ -23,7 +23,7 @@ To stop it at once: `delete from private.pilots;`. The approval is not part of a
 
 ## Sign in with Google
 
-1. In Google Cloud, create a project, then the **Google Auth Platform**: audience **External**, scopes `openid`, `email` and `profile` only, and publish the app. These scopes need no review by Google.
+1. In Google Cloud, create a project, then the **Google Auth Platform**: audience **External**, scopes `openid`, `email` and `profile` only, and leave the app in **Testing**: with these scopes only, Google does not ask for a list of test users. Publishing it needs a home page and a public privacy policy. These scopes need no review by Google.
 2. Create a client of type **Web application**. Origin: the address of the site without its path. Redirect address: `https://<project>.supabase.co/auth/v1/callback`.
 3. In Supabase, Authentication > Sign In / Providers > **Google**: turn it on and paste the client id and the client secret. The secret goes nowhere else.
 4. Run `npm run configure` again with `google,github`, then publish. Do this last: the button must not appear before Google is on.

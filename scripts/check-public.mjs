@@ -38,6 +38,6 @@ if (!process.argv.includes('--files')) {
 // The site may only talk to the database named in its configuration, with a key that is public by design.
 const config = await readFile('site/js/config.js', 'utf8'), [, url, key] = /url: '([^']*)', key: '([^']*)'/.exec(config) || [];
 if (url === undefined) found.add('site/js/config.js: cannot be read, use `npm run configure`');
-else { try { if (url) check(url, key, ['github']); } catch (e) { found.add('site/js/config.js: ' + e.message); } for (const p of PAGES) if (!(await readFile('site/' + p, 'utf8')).includes(`; ${sources(url)};`)) found.add('site/' + p + ': the security policy does not match site/js/config.js, use `npm run configure`'); }
+else { try { if (url) check(url, key, ['google', 'github']); } catch (e) { found.add('site/js/config.js: ' + e.message); } for (const p of PAGES) if (!(await readFile('site/' + p, 'utf8')).includes(`; ${sources(url)};`)) found.add('site/' + p + ': the security policy does not match site/js/config.js, use `npm run configure`'); }
 if (found.size) { console.error('Private content or unexpected files:\n  ' + [...found].join('\n  ')); process.exit(1); }
 console.log(`Nothing private found (files${commits.length ? ` and ${commits.length} commit${commits.length > 1 ? 's' : ''}` : ''}).`);
