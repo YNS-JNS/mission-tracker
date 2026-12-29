@@ -37,7 +37,7 @@ export async function supabase() {
       const ask = /^\/auth\/v1\/oauth\/authorizations\/([\w-]+)(\/consent)?$/.exec(u.pathname); // the demand of an application, as the owner sees it
       if (ask) { if (!demand || ask[1] !== demand.id) return json({ code: 404, error_code: 'oauth_authorization_not_found', msg: 'authorization not found' }, 404); if (!ask[2]) return json(demand.known ? { redirect_url: demand.to + '?code=known' } : { authorization_id: demand.id, redirect_uri: demand.to, client: { id: 'x', name: demand.name }, user: { id: 'x', email: 'x' }, scope: 'email' });
         const { action } = q.postDataJSON(); calls.push(action); return json({ redirect_url: demand.to + (action === 'approve' ? '?code=yes' : '?error=access_denied') }); }
-      if (u.pathname === '/functions/v1/welcome') return mail === 'down' ? json({ error: 'mail_refused' }, 502) : json({ sent: true });
+      if (u.pathname === '/functions/v1/welcome') return mail ? json({ error: mail === 'down' ? 'mail_refused' : mail }, 502) : json({ sent: true });
       const token = (q.headers().authorization || '').split('.')[1], claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : null;
       try {
         const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes|welcome_\w+)$/.exec(u.pathname);

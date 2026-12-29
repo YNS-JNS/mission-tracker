@@ -64,7 +64,8 @@ test('a new reader is welcomed once, the owner is not', async () => {
 });
 test('a welcome that fails never disturbs the page, and the owner sees it', async () => {
   await online.db.exec("delete from private.welcomes"); let s = await open('reader', '', { mail: 'down' }); await s.page.waitForTimeout(300); assert.match(await s.text(), SECRET); await s.close();
-  await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("n’est pas parti")'); await s.close();
+  await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("Réessayez dans quelques minutes")'); await s.close();
+  for (const [mail, words] of [['mail_login_refused', 'Gmail refuse'], ['mail_not_configured', 'MAIL_PASSWORD']]) { s = await open('owner', 'acces', { mail }); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector(`#toast:has-text("${words}")`); await s.close(); }
 });
 test('an old session asks to sign in again, and shows nothing', async () => {
   await online.db.exec("create or replace function private.session_ok() returns boolean language sql as 'select false'");

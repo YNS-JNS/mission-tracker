@@ -2,12 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from '../supabase/functions/welcome/server.js';
+import { settings } from '../supabase/functions/welcome/settings.js';
 import { message } from '../supabase/functions/welcome/message.js';
 const SITE = 'https://site.example/tracker/', ORIGIN = 'https://site.example', TOKEN = 'aaa.bbb.ccc';
 function setup({ claim = { to: 'reader@example.com', sample: false }, status = 200, send, recorded = 204, ready = true } = {}) {
   const asked = [], mails = [], logs = [];
   const fetch = async (u, { headers }) => { asked.push([u.split('/').pop(), headers.authorization]); return u.endsWith('welcome_claim') ? new Response(JSON.stringify(claim), { status }) : new Response(null, { status: recorded }); };
-  const serve = handler({ url: 'https://db.example', key: 'public', site: SITE, fetch, log: l => logs.push(l), send: ready ? send || (async m => { mails.push(m); }) : null });
+  const serve = handler({ url: 'https://db.example', key: 'public', site: SITE, fetch, log: l => logs.push(l), problem: ready ? '' : 'password', send: send || (async m => { mails.push(m); }) });
   return { asked, mails, logs, call: ({ method = 'POST', origin = ORIGIN, token = TOKEN, body } = {}) => serve(new Request('https://db.example/functions/v1/welcome', { method, body, headers: { ...(origin && { origin }), ...(token && { authorization: 'Bearer ' + token }) } })) };
 }
 test('the message goes to the address given by the database, whatever the request says', async () => {
@@ -23,9 +24,15 @@ test('another site, no token, another method: refused before the database', asyn
   const s = setup(); for (const origin of ['https://evil.example', 'null', '']) assert.equal((await s.call({ origin })).status, 403); assert.equal((await s.call({ token: '' })).status, 401); assert.equal((await s.call({ token: 'x' })).status, 401); assert.equal((await s.call({ method: 'GET' })).status, 405);
   assert.equal((await s.call({ method: 'OPTIONS', token: '' })).status, 204); assert.equal(s.asked.length, 0);
 });
-test('without the mail settings, no try is used up', async () => { const s = setup({ ready: false }); assert.equal((await s.call()).status, 503); assert.equal(s.asked.length, 0); });
+test('without the mail settings, no try is used up', async () => { const s = setup({ ready: false }); assert.equal((await s.call()).status, 503); assert.equal(s.asked.length, 0); assert.match(s.logs[0], /"password"/); });
 test('a refused mail is not recorded as sent, and its reason stays short in the log', async () => {
-  const s = setup({ send: async () => { throw Object.assign(new Error('535 reader@example.com bad password'), { code: 'EAUTH' }); } }), r = await s.call(); assert.equal(r.status, 502); assert.equal(s.asked.length, 1); assert.match(s.logs[0], /EAUTH/); assert.doesNotMatch(s.logs[0], /@|password/);
+  const s = setup({ send: async () => { throw Object.assign(new Error('535 reader@example.com bad password'), { code: 'EAUTH', response: '535-5.7.8 Username and password not accepted for reader@example.com' }); } }), r = await s.call(); assert.equal(r.status, 502); assert.deepEqual(await r.json(), { error: 'mail_login_refused' }); assert.match(s.logs[0], /535-5\.7\.8/); assert.equal(s.asked.length, 1); assert.match(s.logs[0], /EAUTH/); assert.doesNotMatch(s.logs[0], /@|password/);
+});
+test('an application password works as Google shows it, and a wrong setting is named without its value', () => {
+  const user = 'team@example.com', ok = 'abcdefghijklmnop';
+  for (const password of [ok, 'abcd efgh ijkl mnop', ' abcd\u00a0efgh\u00a0ijkl\u00a0mnop\n', `"${ok}"`]) assert.deepEqual(settings({ user: ' ' + user + '\n', password }), { host: 'smtp.gmail.com', user, pass: ok, problem: '' });
+  for (const [s, problem] of [[{}, 'missing'], [{ user }, 'missing'], [{ user: 'team', password: ok }, 'address'], [{ user: ok, password: user }, 'address'], [{ user, password: 'My usual password 1' }, 'password']]) assert.equal(settings(s).problem, problem);
+  assert.deepEqual(settings({ user, password: ' two words ', host: 'mail.example.com' }), { host: 'mail.example.com', user, pass: 'two words', problem: '' }, 'another provider: the password is kept as it is');
 });
 test('the message says the same thing in HTML and in plain text', () => {
   const m = message({ site: SITE }), plain = m.html.replace(/<[^>]+>/g, ' '); assert.equal(m.subject, 'Bienvenue dans Mission Tracker'); assert.match(message({ site: SITE, sample: true }).subject, /^Essai/);

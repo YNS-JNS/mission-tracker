@@ -35,11 +35,11 @@ An address is recognised the same way with both: it must be in the access list a
 Each new reader gets one message after the first sign-in: `supabase/functions/welcome/`.
 
 1. Use an e-mail account made for this, with two-step verification, and create an **application password** in it. Do not use a personal account: this password opens the whole mailbox.
-2. In Supabase, Edge Functions > Secrets, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the application password). `MAIL_HOST` is only for another provider than Gmail; the port is always 465, because Supabase closes 25 and 587.
+2. In Supabase, Edge Functions > Secrets, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the application password: 16 letters, with or without the spaces Google shows; not the password of the account). `MAIL_HOST` is only for another provider than Gmail; the port is always 465, because Supabase closes 25 and 587.
 3. Deploy the function `welcome`, entry point `index.ts`, **Verify JWT** off: the database verifies every token.
 4. On the access page, the owner asks for a sample and reads it.
 
-A message that fails is tried again at the next visit, three times at most, ten minutes apart. The access page says when it left. To stop the messages, delete `MAIL_PASSWORD`. After a restore, people already welcomed get it once more.
+A message that fails is tried again at the next visit, three times at most, ten minutes apart. The access page says when it left. When the owner asks for a sample, the page names the cause: settings missing or badly copied, or sign-in refused by the mail provider. To stop the messages, delete `MAIL_PASSWORD`. After a restore, people already welcomed get it once more.
 
 ## Change the project without the assistant
 

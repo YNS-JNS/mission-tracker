@@ -43,7 +43,7 @@
       return c;
     });
     const answer = ({ data, error }) => { if (error) throw error; return data; };
-    const welcome = async c => answer(await c.functions.invoke('welcome', { method: 'POST' })); // the database decides if one is due, and to whom
+    const welcome = async c => { const { data, error } = await c.functions.invoke('welcome', { method: 'POST' }); if (error) throw Object.assign(error, { reason: (await error.context?.json?.().catch(() => null))?.error }); return data; }; // the database decides if one is due, and to whom
     const api = {
       account: null, providers,
       subscribe(onData, onError) {
