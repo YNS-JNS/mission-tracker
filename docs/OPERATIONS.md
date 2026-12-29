@@ -30,9 +30,11 @@ To stop it at once: `delete from private.pilots;`. The approval is not part of a
 
 An address is recognised the same way with both: it must be in the access list and confirmed by Google or GitHub. A person who uses both with the same address keeps one account.
 
-## Welcome message
+## Invitation and welcome messages
 
-Each new reader gets one message after the first sign-in: `supabase/functions/welcome/`.
+Each address added on the access page gets an invitation at once, with the link and the steps to sign in. Each new reader then gets one guide after the first sign-in. Both come from `supabase/functions/welcome/`.
+
+An address added before the invitations existed, or whose message failed, has a button in the list to send one.
 
 1. Use an e-mail account made for this, with two-step verification, and create an **application password** in it. Do not use a personal account: this password opens the whole mailbox.
 2. In Supabase, Edge Functions > Secrets, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the application password: 16 letters, with or without the spaces Google shows; not the password of the account). `MAIL_HOST` is only for another provider than Gmail; the port is always 465, because Supabase closes 25 and 587.

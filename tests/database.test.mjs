@@ -102,4 +102,14 @@ test('the owner gets samples, a minute apart, and is never welcomed', async () =
   assert.deepEqual(await claim(), { to: 'owner@example.com', sample: true }); await as('owner', 'select public.welcome_sent()'); assert.equal(await claim(), null);
   await db.exec("update private.welcomes set asked_at = now() - interval '2 minutes'"); assert.ok(await claim());
 });
+test('only the owner invites, and only an address of the list', async () => {
+  const claim = async (a, who = 'owner') => (await as(who, 'select public.invite_claim($1) r', [a]))[0].r, row = async () => (await as('owner', 'select public.access_list() r'))[0].r.find(m => m.email === 'invited@example.com');
+  for (const who of ['stranger', 'reader', 'typed']) { await refused(claim('reader@example.com', who), /owner only/); await refused(as(who, "select public.invite_sent('reader@example.com')"), /owner only/); } await refused(claim('reader@example.com', 'anon'), DENIED); await refused(as('owner', 'select * from private.invitations'), DENIED);
+  for (const a of ['nobody@example.com', 'owner@example.com', '', null]) assert.equal(await claim(a), null, String(a));
+  await as('owner', "select public.access_add('invited@example.com')"); assert.deepEqual([(await row()).invitedAt, (await row()).inviteFailed], [null, false]);
+  assert.deepEqual(await claim(' Invited@Example.com '), { to: 'invited@example.com' }); assert.equal((await row()).inviteFailed, true); assert.equal(await claim('invited@example.com'), null, 'clicked twice');
+  await db.exec("update private.invitations set asked_at = now() - interval '20 seconds'"); assert.ok(await claim('invited@example.com'), 'a failure can be tried again soon'); await as('owner', "select public.invite_sent('invited@example.com')"); assert.ok((await row()).invitedAt);
+  await db.exec("update private.invitations set asked_at = now() - interval '20 seconds'"); assert.equal(await claim('invited@example.com'), null); await db.exec("update private.invitations set asked_at = now() - interval '2 minutes'"); assert.ok(await claim('invited@example.com'));
+  await as('owner', "select public.access_remove('invited@example.com')"); assert.equal((await db.query('select 1 from private.invitations')).rows.length, 0);
+});
 test('a removed access takes its welcome away', async () => { await db.exec("insert into private.members (email) values ('gone@example.com'); insert into private.welcomes (email) values ('gone@example.com')"); await as('owner', "select public.access_remove('gone@example.com')"); assert.equal((await db.query("select 1 from private.welcomes where email = 'gone@example.com'")).rows.length, 0); });

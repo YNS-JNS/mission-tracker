@@ -5,7 +5,7 @@
 //   SOURCE.account                                null, or { email, owner } once someone authorised is signed in
 //   SOURCE.providers, signIn(provider), signOut() sign-in choices, empty with the sample
 //   SOURCE.welcomeSample() -> Promise             sends the welcome message to the owner, to see it
-//   SOURCE.access.list() / add(email) / remove(email)   the access list, answered by the database to the owner only
+//   SOURCE.access.list() / add(email) / remove(email) / invite(email)   the access list and its invitation message, answered by the database to the owner only
 // onError receives { code: 'signin', expired } when the visitor must sign in, { code: 'denied', email } when their address is not
 // authorised, anything else for a failure. Without an address in config.js, the fictive sample is served.
 (function () {
@@ -43,7 +43,7 @@
       return c;
     });
     const answer = ({ data, error }) => { if (error) throw error; return data; };
-    const welcome = async c => { const { data, error } = await c.functions.invoke('welcome', { method: 'POST' }); if (error) throw Object.assign(error, { reason: (await error.context?.json?.().catch(() => null))?.error }); return data; }; // the database decides if one is due, and to whom
+    const welcome = async (c, body) => { const { data, error } = await c.functions.invoke('welcome', { method: 'POST', body }); if (error) throw Object.assign(error, { reason: (await error.context?.json?.().catch(() => null))?.error }); return data; }; // the database decides if one is due, and to whom
     const api = {
       account: null, providers,
       subscribe(onData, onError) {
@@ -87,6 +87,7 @@
         list: async () => answer(await (await ready()).rpc('access_list')),
         add: async address => answer(await (await ready()).rpc('access_add', { address })),
         remove: async address => answer(await (await ready()).rpc('access_remove', { address })),
+        invite: async address => welcome(await ready(), { invite: address }),
       },
     };
     return api;

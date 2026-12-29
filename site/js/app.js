@@ -94,13 +94,18 @@
   }
 
   // ---------- access list, owner only
+  const mailCause = e => ({ mail_not_configured: 'Les réglages MAIL_USER et MAIL_PASSWORD manquent ou sont mal recopiés dans Supabase.', mail_login_refused: 'Gmail refuse l’adresse ou le mot de passe d’application.' }[e.reason] || 'Réessayez dans quelques minutes.');
+  // The access stands even when its message fails: the list says so and offers to send it again.
+  async function invite(address) {
+    try { const r = await SOURCE.access.invite(address); return r && r.sent ? 'Invitation envoyée.' : 'Une invitation vient déjà de partir. Attendez une minute.'; } catch (e) { return 'L’invitation n’est pas partie. ' + mailCause(e); }
+  }
   async function members(change, done) {
     S.busy = !!change; S.accessError = ''; if (change) render(true);
-    try { if (change) await change(); S.members = await SOURCE.access.list(); S.removing = ''; if (done) { toast(done); S.address = ''; } }
+    try { const said = change && await change(); S.members = await SOURCE.access.list(); S.removing = ''; if (done) { toast(done + (said ? ' ' + said : '')); S.address = ''; } }
     catch (e) { S.accessError = e && e.code === '23514' ? 'Cette adresse e-mail n’est pas valide.' : 'La liste n’a pas pu être mise à jour. Vérifiez votre connexion, puis réessayez.'; }
     S.busy = false; if (P && route().page === 'acces') render(true);
   }
-  document.addEventListener('submit', e => { if (e.target.id !== 'invite') return; e.preventDefault(); const a = $('address').value.trim(); if (a) members(() => SOURCE.access.add(a), 'Adresse autorisée.'); });
+  document.addEventListener('submit', e => { if (e.target.id !== 'invite') return; e.preventDefault(); const a = $('address').value.trim(); if (a) { S.address = a; members(async () => { await SOURCE.access.add(a); return invite(a); }, 'Adresse autorisée.'); } });
 
   // ---------- actions
   let toastT; const toast = s => { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500); };
@@ -112,7 +117,8 @@
     theme: () => { if (light()) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = 'light'; try { localStorage.setItem('mt2-look', light() ? 'light' : 'dark'); } catch (e) { /* private browsing */ } chrome(); },
     signin: async el => { el.disabled = true; try { await SOURCE.signIn(el.dataset.value); } catch (e) { el.disabled = false; toast('La connexion ne démarre pas. Réessayez dans un instant.'); } },
     signout: async () => { try { await SOURCE.signOut(); } catch (e) { /* the session is dropped here in any case */ } location.replace(location.pathname); },
-    'welcome-sample': async el => { el.disabled = true; try { const r = await SOURCE.welcomeSample(); toast(r && r.sent ? 'E-mail d’essai envoyé à votre adresse.' : 'Un essai vient déjà de partir. Attendez une minute.'); } catch (e) { toast('L’e-mail n’est pas parti. ' + ({ mail_not_configured: 'Les réglages MAIL_USER et MAIL_PASSWORD manquent ou sont mal recopiés dans Supabase.', mail_login_refused: 'Gmail refuse l’adresse ou le mot de passe d’application.' }[e.reason] || 'Réessayez dans quelques minutes.')); } el.disabled = false; if (route().page === 'acces') members(); },
+    'welcome-sample': async el => { el.disabled = true; try { const r = await SOURCE.welcomeSample(); toast(r && r.sent ? 'E-mail d’essai envoyé à votre adresse.' : 'Un essai vient déjà de partir. Attendez une minute.'); } catch (e) { toast('L’e-mail n’est pas parti. ' + mailCause(e)); } el.disabled = false; if (route().page === 'acces') members(); },
+    'access-invite': el => members(async () => toast(await invite(el.dataset.value))),
     'access-ask': el => { S.removing = el.dataset.value; render(true); }, 'access-remove': el => members(() => SOURCE.access.remove(el.dataset.value), 'Accès retiré.'),
     fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
     kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },

@@ -56,15 +56,24 @@ test('the site refuses to be configured with a secret key', () => {
   assert.throws(() => check(URL_, 'sb_secret_' + 'x'.repeat(12), ['github']), /publishable/); assert.throws(() => check(URL_, 'any.other.key', ['github']), /publishable/); assert.throws(() => check('http://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghijkl', ['github'])); check(URL_, 'sb_publishable_abcdefghijkl', ['github', 'google']);
 });
 
+test('an added address gets its invitation at once, and the owner can send it again', async () => {
+  await online.db.exec("delete from private.members where email like 'new%'"); const add = async (s, a) => { await s.page.waitForSelector('#address'); await s.page.fill('#address', a); await s.page.click('#invite button'); }, sent = s => s.page.calls.filter(c => c.startsWith('invitation '));
+  let s = await open('owner', 'acces'); await add(s, 'New@Example.com'); await s.page.waitForSelector('#toast:has-text("Adresse autorisée. Invitation envoyée.")'); assert.deepEqual(sent(s), ['invitation new@example.com']); const row = s.page.locator('tr', { hasText: 'new@example.com' }); assert.match(await row.innerText(), /Invitation envoyée le/);
+  await row.getByRole('button', { name: 'Renvoyer l’invitation' }).click(); await s.page.waitForSelector('#toast:has-text("Attendez une minute")'); assert.equal(sent(s).length, 1, 'not twice in a minute');
+  await online.db.exec("update private.invitations set asked_at = now() - interval '2 minutes'"); await row.getByRole('button', { name: 'Renvoyer l’invitation' }).click(); await s.page.waitForSelector('#toast:has-text("Invitation envoyée.")'); assert.equal(sent(s).length, 2);
+  await add(s, 'not-valid@x'); await s.page.waitForSelector('.note:has-text("n’est pas valide")'); assert.equal(sent(s).length, 2, 'nothing leaves for a refused address'); assert.equal(await s.page.inputValue('#address'), 'not-valid@x'); await s.close();
+  s = await open('owner', 'acces', { mail: 'down' }); await add(s, 'new2@example.com'); await s.page.waitForSelector('#toast:has-text("Adresse autorisée. L’invitation n’est pas partie.")'); assert.match(await s.page.locator('tr', { hasText: 'new2@example.com' }).innerText(), /Invitation non envoyée[^]*Envoyer l’invitation/); await s.close();
+  await online.db.exec("delete from private.members where email like 'new%'");
+});
 test('a new reader is welcomed once, the owner is not', async () => {
   await online.db.exec('delete from private.welcomes'); const count = s => s.page.calls.filter(c => c === 'POST /functions/v1/welcome').length;
   let s = await open('reader'); await s.page.waitForFunction(() => document.querySelector('h1')); await s.page.waitForTimeout(200); assert.equal(count(s), 1); await s.page.evaluate(() => dispatchEvent(new Event('online'))); await s.page.waitForTimeout(900); assert.equal(count(s), 1); assert.deepEqual(s.problems, []); await s.close();
   await online.db.exec("insert into private.welcomes (email, tries, asked_at, sent_at) values ('reader@example.com', 1, now(), now())"); s = await open('reader'); await s.page.waitForTimeout(200); assert.equal(count(s), 0); await s.close();
-  s = await open('owner', 'acces'); await s.page.waitForSelector('td:has-text("Envoyé le")'); assert.equal(count(s), 0); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("envoyé à votre adresse")'); assert.equal(count(s), 1); await s.close();
+  s = await open('owner', 'acces'); await s.page.waitForSelector('td:has-text("Guide envoyé le")'); assert.equal(count(s), 0); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("envoyé à votre adresse")'); assert.equal(count(s), 1); await s.close();
 });
 test('a welcome that fails never disturbs the page, and the owner sees it', async () => {
   await online.db.exec("delete from private.welcomes"); let s = await open('reader', '', { mail: 'down' }); await s.page.waitForTimeout(300); assert.match(await s.text(), SECRET); await s.close();
-  await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("Réessayez dans quelques minutes")'); await s.close();
+  await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Guide non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("Réessayez dans quelques minutes")'); await s.close();
   for (const [mail, words] of [['mail_login_refused', 'Gmail refuse'], ['mail_not_configured', 'MAIL_PASSWORD']]) { s = await open('owner', 'acces', { mail }); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector(`#toast:has-text("${words}")`); await s.close(); }
 });
 test('an old session asks to sign in again, and shows nothing', async () => {

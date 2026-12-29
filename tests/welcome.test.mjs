@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from '../supabase/functions/welcome/server.js';
 import { settings } from '../supabase/functions/welcome/settings.js';
-import { message } from '../supabase/functions/welcome/message.js';
+import { invitation, message } from '../supabase/functions/welcome/message.js';
 const SITE = 'https://site.example/tracker/', ORIGIN = 'https://site.example', TOKEN = 'aaa.bbb.ccc';
 function setup({ claim = { to: 'reader@example.com', sample: false }, status = 200, send, recorded = 204, ready = true } = {}) {
-  const asked = [], mails = [], logs = [];
-  const fetch = async (u, { headers }) => { asked.push([u.split('/').pop(), headers.authorization]); return u.endsWith('welcome_claim') ? new Response(JSON.stringify(claim), { status }) : new Response(null, { status: recorded }); };
+  const asked = [], mails = [], logs = [], sentBodies = [];
+  const fetch = async (u, { headers, body: sentBody }) => { asked.push([u.split('/').pop(), headers.authorization]); sentBodies.push(sentBody); return u.endsWith('_claim') ? new Response(JSON.stringify(claim), { status }) : new Response(null, { status: recorded }); };
   const serve = handler({ url: 'https://db.example', key: 'public', site: SITE, fetch, log: l => logs.push(l), problem: ready ? '' : 'password', send: send || (async m => { mails.push(m); }) });
-  return { asked, mails, logs, call: ({ method = 'POST', origin = ORIGIN, token = TOKEN, body } = {}) => serve(new Request('https://db.example/functions/v1/welcome', { method, body, headers: { ...(origin && { origin }), ...(token && { authorization: 'Bearer ' + token }) } })) };
+  return { asked, mails, logs, sentBodies, call: ({ method = 'POST', origin = ORIGIN, token = TOKEN, body } = {}) => serve(new Request('https://db.example/functions/v1/welcome', { method, body, headers: { ...(origin && { origin }), ...(token && { authorization: 'Bearer ' + token }) } })) };
 }
 test('the message goes to the address given by the database, whatever the request says', async () => {
   const s = setup(), r = await s.call({ body: JSON.stringify({ to: 'other@example.com' }) }); assert.deepEqual([r.status, await r.json()], [200, { sent: true }]);
@@ -39,4 +39,14 @@ test('the message says the same thing in HTML and in plain text', () => {
   for (const part of ['Votre accès est ouvert', 'consultation', 'Ouvrez le tableau de bord', 'Cette semaine', 'Roadmap', 'Epic', '30 jours', 'une seule fois']) { assert.ok(m.text.includes(part), part); assert.ok(plain.includes(part), part); }
   assert.ok(m.text.includes(SITE)); assert.doesNotMatch(m.html, /<img|<script|<link|@import|url\(/i, 'nothing to load, nothing that follows the reader'); for (const [, to] of m.html.matchAll(/href="([^"]*)"/g)) assert.ok(to.startsWith(SITE), to);
   assert.ok(Buffer.byteLength(m.html) < 100000, 'Gmail cuts longer messages');
+});
+test('an invitation goes to the address the database gives back, with the steps to sign in', async () => {
+  const s = setup({ claim: { to: 'new@example.com' } }), r = await s.call({ body: JSON.stringify({ invite: ' New@example.com' }) }); assert.deepEqual([r.status, await r.json()], [200, { sent: true }]);
+  assert.deepEqual(s.asked.map(a => a[0]), ['invite_claim', 'invite_sent']); assert.deepEqual(s.sentBodies.map(b => JSON.parse(b)), [{ address: ' New@example.com' }, { address: ' New@example.com' }]); assert.equal(s.mails[0].to.address, 'new@example.com'); assert.equal(s.mails[0].subject, 'Votre invitation à Mission Tracker'); assert.doesNotMatch(s.logs.join(), /@/);
+  for (const body of ['{', 'null', '{"invite":5}', JSON.stringify({ invite: 'a'.repeat(300) })]) { const t = setup(); assert.equal((await t.call({ body })).status, 400, body); assert.equal(t.asked.length, 0); }
+  const no = setup({ status: 403 }); assert.equal((await no.call({ body: '{"invite":"x@example.com"}' })).status, 403); assert.equal(no.mails.length, 0); const out = setup({ claim: null }); assert.deepEqual(await (await out.call({ body: '{"invite":"x@example.com"}' })).json(), { sent: false }); assert.equal(out.mails.length, 0);
+});
+test('the invitation says how to get in, in HTML and in plain text', () => {
+  const m = invitation({ site: SITE, to: 'new@example.com', host: 'db.example' }), plain = m.html.replace(/<[^>]+>/g, ' '); for (const part of ['new@example.com', 'Google ou GitHub', 'db.example', 'aucun mot de passe', 'n’est pas autorisée', 'ignorez-la']) { assert.ok(m.text.includes(part), part); assert.ok(plain.includes(part), part); }
+  assert.ok(m.text.includes(SITE)); assert.doesNotMatch(m.html, /<img|<script|<link|@import|url\(/i); for (const [, to] of m.html.matchAll(/href="([^"]*)"/g)) assert.ok(to.startsWith(SITE), to); assert.ok(invitation({ site: SITE, to: '"<b>"@example.com', host: 'x' }).html.includes('&lt;b&gt;'));
 });

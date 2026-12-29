@@ -9,7 +9,7 @@
 - The access list is the only thing the page can change, for the owner only. The database checks it, not the page.
 - An address counts only when GitHub or Google confirmed it. Removing it from the list stops the reading at once, even with an open session.
 - A session lasts 30 days at most. The database checks it at each reading, and a closed session stops at once.
-- The welcome message can only go to the signed-in person's own authorised address. Its mail password is a secret of the Edge Function: it is never in the code, the page or a log.
+- The welcome message can only go to the signed-in person's own authorised address. An invitation can only be asked by the owner, for an address already in the access list. The mail password is a secret of the Edge Function: it is never in the code, the page or a log.
 - The database records every change. History and records cannot be changed or deleted, except by someone who holds the database administrator password and removes the protection on purpose.
 - The page loads nothing from another site, and talks only to its own database. A Content Security Policy in each page enforces it.
 - The session is kept in the browser for the whole `github.io` address of the account. Do not publish untrusted code on another GitHub Pages site of the same account.

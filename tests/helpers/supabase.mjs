@@ -37,8 +37,9 @@ export async function supabase() {
       const ask = /^\/auth\/v1\/oauth\/authorizations\/([\w-]+)(\/consent)?$/.exec(u.pathname); // the demand of an application, as the owner sees it
       if (ask) { if (!demand || ask[1] !== demand.id) return json({ code: 404, error_code: 'oauth_authorization_not_found', msg: 'authorization not found' }, 404); if (!ask[2]) return json(demand.known ? { redirect_url: demand.to + '?code=known' } : { authorization_id: demand.id, redirect_uri: demand.to, client: { id: 'x', name: demand.name }, user: { id: 'x', email: 'x' }, scope: 'email' });
         const { action } = q.postDataJSON(); calls.push(action); return json({ redirect_url: demand.to + (action === 'approve' ? '?code=yes' : '?error=access_denied') }); }
-      if (u.pathname === '/functions/v1/welcome') return mail ? json({ error: mail === 'down' ? 'mail_refused' : mail }, 502) : json({ sent: true });
       const token = (q.headers().authorization || '').split('.')[1], claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : null;
+      if (u.pathname === '/functions/v1/welcome') { const to = q.postData() ? q.postDataJSON().invite : undefined; let due = true; if (to !== undefined) { due = !mail || mail === 'down' ? (await as(claims, 'select public.invite_claim($1) r', [to]))[0].r : null; if (due) calls.push('invitation ' + due.to); }
+        if (mail) return json({ error: mail === 'down' ? 'mail_refused' : mail }, 502); if (to !== undefined && due) await as(claims, 'select public.invite_sent($1)', [to]); return json({ sent: !!due }); }
       try {
         const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes|welcome_\w+)$/.exec(u.pathname);
         if (rpc) { const args = Object.values(q.postDataJSON() || {}), rows = await as(claims, `select public.${rpc[1]}(${args.length ? '$1' : ''}) r`, args); return json(rows[0].r === '' ? null : rows[0].r); }
