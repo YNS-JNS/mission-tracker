@@ -6,7 +6,7 @@ A project is one object with these keys. `site/demo/project.json` is a complete 
 | --- | --- |
 | `missions` | Map of missions, by stable id |
 | `features` | Map of features, each with its `tasks` map |
-| `registers` | `decisions`, `gates`, `tests`, `risks`, `lots`, `rules`, each `{ items: { id: … } }` |
+| `registers` | `decisions`, `gates`, `tests`, `risks`, `lots`, `rules`, `glossary`, each `{ items: { id: … } }` |
 | `history` | Map of events |
 | `meta` | `project`, `repoUrl`, `updatedAt`, `copyDate`, `finalCopy`, `milestones` |
 | `originals` | Archived source sheets, never edited. When `meta.finalCopy` is set, the `original row` panels read the second copy, named `final-<sheet>` |
@@ -44,6 +44,7 @@ Lots, gates, decisions, tests, risks and rules keep their own names: Jira has no
 - **Comments,** on any item: a list of `at` (written by the database) and `text`. `pilot_write` can only add one. `notes` stays the lasting explanation, which can be rewritten.
 - **Lot:** `title`, `order`, `plannedStart`, `plannedEnd`, or `plannedText` when no day is known. The record is optional: a lot exists as soon as a feature or a task names it in `lot`.
 - **Rule:** `title`, `text`, `order`. Shown as it is on the page of the project's rules.
+- **Word of the glossary:** `title` (the full form), `text` (what it is for), `context` (where it is used). Its id is the code itself. `code` gives the shape of a family, with `#` for a number and `@` for capital letters (`AR-#`, `SFS-@-#`), or a form that an id cannot hold (an accent); `example` is one code of the family. An item of the project keeps its own title and takes the description of its family, so only what is missing is written.
 - **Milestone:** `date`, `label`, `done`. It can be moved or reached, never removed or renamed.
 - **Event:** `at`, `kind`, `text`, `mission`, `item`.
 

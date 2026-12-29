@@ -95,3 +95,17 @@ test('search: exact id first, accents ignored', () => {
   assert.equal(M.search(P, 'dec-2')[0].href, '#d-DEC-2'); assert.ok(M.search(P, 'RESERVER').length); assert.equal(M.search(P, 'zzzz').length, 0);
 });
 test('a day is local, in every time zone', () => { assert.equal(M.addDays('2025-12-31', 1), '2026-01-01'); assert.equal(M.isoDay(M.toDate('2026-01-15')), '2026-01-15'); assert.equal(M.daysBetween('2026-01-15', '2026-04-15'), 90); });
+
+test('codes: an item keeps its title and takes the explanation of its family', () => {
+  const x = M.explain(P, 'DEC-2'); assert.equal(x.title, raw.registers.decisions.items['DEC-2'].title); assert.equal(x.kind, 'Décision'); assert.equal(x.href, '#d-DEC-2'); assert.ok(x.text && x.context);
+  assert.equal(M.explain(P, 'PR').title, 'Pull request (demande de fusion)'); assert.equal(M.explain(P, 'DEC-99').title, 'Décision', 'a code without an item is still explained'); assert.equal(M.explain(P, 'INCONNU'), null); assert.equal(M.explain(P, 'calendrier'), null);
+});
+test('codes: only whole codes are found, the longest first, and the most precise explanation wins', () => {
+  const r = copy(), g = r.registers.glossary.items; const w = (title, code) => ({ title, text: 't', context: 'c', ...(code && { code }) });
+  Object.assign(g, { 'SFS-N': w('Règle', 'SFS-@-#'), 'SFS-GES-01': w('Geste'), 'TTI-N': w('Test d’intégration', 'TT-I#'), TT: w('Test technique'), C10: w('Chapitre'), 'C10.1': w('Tableau'), ENGAGEE: w('État', 'ENGAGÉE') });
+  const p = M.build(r, TODAY), found = s => [...s.matchAll(M.codes(p).find)].map(m => m[0]);
+  assert.deepEqual(found('SFS-GES-01, SFS-OPT-02 ; TT-I7 et TT-I*, TT-*. APRÈS PRIX PR-A xPR C10.1 C10. V2.73 ENGAGÉE.'), ['SFS-GES-01', 'SFS-OPT-02', 'TT-I7', 'TT-I*', 'TT', 'C10.1', 'C10', 'ENGAGÉE']);
+  assert.equal(M.explain(p, 'SFS-GES-01').title, 'Geste'); assert.equal(M.explain(p, 'SFS-GES-01').kind, 'Règle'); assert.equal(M.explain(p, 'SFS-OPT-02').title, 'Règle'); assert.equal(M.explain(p, 'TT-I*').title, 'Test d’intégration');
+  delete r.registers.glossary; const none = M.build(r, TODAY); assert.equal(M.codes(none).find, null, 'a project without a glossary shows as before');
+});
+test('codes: the search finds them', () => assert.ok(M.search(P, 'pull request').some(x => x.href === '#c-PR')));

@@ -3,7 +3,7 @@
 // verifies it and decides. See the last pilot_write in supabase/migrations/ for what can be written.
 // Answers both ways of speaking MCP over HTTP: with a handshake (2025 versions) and without (2026-07-28).
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
-const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.3.0' }, META = 'io.modelcontextprotocol/';
+const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.4.0' }, META = 'io.modelcontextprotocol/';
 const ORIGINS = ['https://claude.ai', 'https://claude.com']; // a browser page from anywhere else is refused
 const MAX_BODY = 300_000, WAIT = 8000, PART = '[A-Za-z0-9][A-Za-z0-9._-]{0,79}';
 const INSTRUCTIONS = `One project, updated only through update_project; the team reads it on a site.
@@ -20,6 +20,7 @@ const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days canno
 - registers/risks/items/ID: title, probability and impact (1 to 3), mitigation, ownerRole, status (ouvert, surveille, survenu, ferme), notes, links (ids).
 - registers/lots/items/ID: title, plannedStart, plannedEnd, plannedText, notes. ID is the code written in the lot field of features and tasks.
 - registers/rules/items/ID: title, text. Rules of the project, shown to the team.
+- registers/glossary/items/ID: title (the full form), text (what it is for), context (where it is used), code, example. Explains a code or an acronym wherever it appears. ID is the code itself. For a family of codes, code is its shape, with # for a number and @ for capital letters, such as AR-#, and example is one of them. An item of the project already gives its own title: write only what is missing.
 - meta/state (change only): sheet {done, total, at}, milestones: the whole list of {date, label, done}; none can be removed or renamed.
 A gate is open when all its conditions are franchie, once the owner has said so; remplie only means ready.
 Finished needs its date and a proof; a feature needs all its tasks finished, a mission all its features. A blocked item cannot be finished.
@@ -43,7 +44,7 @@ const UPDATE = object({
   }, ['kind', 'text']), description: 'The line added to the history. Required when something becomes finished, decided or met.' },
 }, ['operations']);
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const KINDS = ['missions', 'features', 'tasks', 'decisions', 'conditions', 'tests', 'risks', 'lots', 'rules', 'history'];
+const KINDS = ['missions', 'features', 'tasks', 'decisions', 'conditions', 'tests', 'risks', 'lots', 'rules', 'glossary', 'history'];
 export const TOOLS = [
   { name: 'read_project', title: 'Lire l’état du projet', description: 'Progress, missions, work under way, blocked items and the last events.', inputSchema: object({}), annotations: READ },
   { name: 'read_week', title: 'Lire la semaine', description: 'For the weekly message: what happened in the last seven days, what is late, what is due from today to six days later, what is under way and what is blocked.', inputSchema: object({}), annotations: READ },
@@ -119,7 +120,7 @@ const RUN = {
   async read_items({ targets }, db) {
     if (!Array.isArray(targets) || !targets.length || targets.length > 30) throw new Refusal('targets must be a list of 1 to 30 targets');
     const wanted = targets.map(t => {
-      const m = typeof t === 'string' && new RegExp(`^(?:(missions|features)/(${PART})(?:/(tasks)/(${PART}))?|(registers)/(decisions|tests|risks|gates|lots|rules)/(items)/(${PART})(?:/(conditions)/(${PART}))?|(meta)/(state))$`).exec(t);
+      const m = typeof t === 'string' && new RegExp(`^(?:(missions|features)/(${PART})(?:/(tasks)/(${PART}))?|(registers)/(decisions|tests|risks|gates|lots|rules|glossary)/(items)/(${PART})(?:/(conditions)/(${PART}))?|(meta)/(state))$`).exec(t);
       if (!m) throw new Refusal(`unknown target: ${String(t).slice(0, 120)}`); const [collection, id, ...place] = m.slice(1).filter(Boolean); return { target: t, collection, id, place };
     });
     const names = [...new Set(wanted.map(w => `and(collection.eq.${w.collection},id.eq."${w.id}")`))].join(','), rows = await db.rows('select=collection,id,version,data&or=' + encodeURIComponent(`(${names})`));

@@ -48,7 +48,7 @@ test('reading gives the same figures as the site', async () => {
   assert.equal(p.progress, Math.round(site.percent) + ' %'); assert.equal(p.missions.length, 5); assert.ok(p.underWay.some(i => i.target === 'features/RES-1/tasks/annuler')); assert.ok(p.lastEvents.length); assert.ok(p.lastEvents[0].at >= p.lastEvents.at(-1).at);
 });
 test('listing and reading items', async () => {
-  for (const [kind, n] of [['missions', 5], ['features', 10], ['tasks', 5], ['decisions', 5], ['conditions', 3], ['tests', 4], ['risks', 3], ['lots', 4], ['rules', 2]]) { const l = (await call('list_items', { kind })).data; assert.equal(l.length, n, kind); if (n) { const r = (await call('read_items', { targets: l.map(i => i.target) })).data; assert.ok(r.every(x => x.data && x.version > 0), kind); assert.equal(r[0].data.title, l[0].title); } }
+  for (const [kind, n] of [['missions', 5], ['features', 10], ['tasks', 5], ['decisions', 5], ['conditions', 3], ['tests', 4], ['risks', 3], ['lots', 4], ['rules', 2], ['glossary', 7]]) { const l = (await call('list_items', { kind })).data; assert.equal(l.length, n, kind); if (n) { const r = (await call('read_items', { targets: l.map(i => i.target) })).data; assert.ok(r.every(x => x.data && x.version > 0), kind); assert.equal(r[0].data.title, l[0].title); } }
   assert.ok((await call('list_items', { kind: 'features', open_only: true })).data.every(i => i.status !== 'terminee')); assert.ok((await call('list_items', { kind: 'history' })).data[0].at); assert.equal((await call('list_items', { kind: 'members' })).error, true);
   assert.deepEqual((await call('read_items', { targets: ['features/NOPE', 'features/RES-1/tasks/constructor'] })).data.map(x => x.missing), [true, true]);
   for (const bad of ['history/x', 'originals/roadmap', 'features/a"),(id', 'features/RES-1/proofs/0', '../members', 5, null]) assert.equal((await call('read_items', { targets: [bad] })).error, true, String(bad)); assert.equal((await call('read_items', {})).error, true);
@@ -75,7 +75,7 @@ test('when the database does not answer, the assistant is told to read again', a
 });
 test('the help names every field that the database accepts, and no other', async () => {
   const help = TOOLS.find(t => t.name === 'update_project').description, line = start => help.split('\n').find(l => l.startsWith('- ' + start));
-  for (const [kind, start] of [['task', 'features/ID'], ['mission', 'missions/ID'], ['decision', 'registers/decisions'], ['condition', 'registers/gates'], ['test', 'registers/tests'], ['risk', 'registers/risks'], ['lot', 'registers/lots'], ['rule', 'registers/rules'], ['state', 'meta/state']]) {
+  for (const [kind, start] of [['task', 'features/ID'], ['mission', 'missions/ID'], ['decision', 'registers/decisions'], ['condition', 'registers/gates'], ['test', 'registers/tests'], ['risk', 'registers/risks'], ['lot', 'registers/lots'], ['rule', 'registers/rules'], ['term', 'registers/glossary'], ['state', 'meta/state']]) {
     const fields = (await base.db.query('select private.pilot_fields($1) f', [kind])).rows[0].f, l = line(start);
     for (const [f, rule] of Object.entries(fields)) { assert.match(l, new RegExp(`\\b${f}\\b`), kind + ' ' + f); if (Array.isArray(rule)) for (const v of rule) assert.match(l, new RegExp(`\\b${v}\\b`), f + ' ' + v); }
     for (const w of l.replace(/^.*?: /, '').match(/\b[a-z]+[A-Z]\w+/g) || []) assert.ok(w in fields || w === 'sheetGap', kind + ': ' + w);

@@ -630,6 +630,62 @@
      "text": "Un test n’est réussi qu’avec une preuve d’exécution."
     }
    }
+  },
+  "glossary": {
+   "items": {
+    "RES-N": {
+     "order": 1,
+     "title": "Story des réservations",
+     "text": "Une partie de l’Epic qui permet de réserver un livre en ligne.",
+     "context": "Backlog et Roadmap.",
+     "code": "RES-#",
+     "example": "RES-1"
+    },
+    "DEC-N": {
+     "order": 2,
+     "title": "Décision",
+     "text": "Choix que la direction de la bibliothèque doit faire. Une décision ouverte peut retenir un travail.",
+     "context": "Page Décisions et actions.",
+     "code": "DEC-#",
+     "example": "DEC-2"
+    },
+    "T-N": {
+     "order": 3,
+     "title": "Test",
+     "text": "Situation à essayer avant d’ouvrir un service au public.",
+     "context": "Page Tests.",
+     "code": "T-#",
+     "example": "T-01"
+    },
+    "G-N": {
+     "order": 4,
+     "title": "Porte",
+     "text": "Point de passage : elle s’ouvre quand toutes ses conditions sont remplies.",
+     "context": "Page Portes.",
+     "code": "G#",
+     "example": "G1"
+    },
+    "L-N": {
+     "order": 5,
+     "title": "Lot",
+     "text": "Groupe de travaux livrés ensemble.",
+     "context": "Page Lots.",
+     "code": "L#",
+     "example": "L1"
+    },
+    "PR": {
+     "order": 6,
+     "title": "Pull request (demande de fusion)",
+     "text": "Modification du code relue avant d’être ajoutée au projet.",
+     "context": "Preuves des Stories."
+    },
+    "QR": {
+     "order": 7,
+     "title": "Quick response (réponse rapide)",
+     "text": "Un QR code est une image à scanner avec un téléphone pour ouvrir une page.",
+     "context": "Cartes des lecteurs."
+    }
+   }
   }
  },
  "originals": {

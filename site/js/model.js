@@ -94,7 +94,7 @@
       const work = units.filter(x => x.lot === id), n = k => work.filter(x => x.state === k).length;
       return { ...plan[id], id, title: (plan[id] || {}).title || '', planned: !!plan[id], work, total: work.length, done: n('terminee'), doing: n('en_cours') + n('a_valider'), blocked: n('bloquee'), share: work.length ? n('terminee') / work.length : 0 };
     });
-    const rules = list(items('rules'));
+    const rules = list(items('rules')), glossary = list(items('glossary'));
     const spreads = { tasks: spread(units.map(x => x.state), FLOW.tasks), decisions: spread(decisions.filter(d => d.isDecision).map(d => d.status), FLOW.decisions),
       actions: spread(decisions.filter(d => d.isAction).map(d => d.actionStatus || d.status), FLOW.actions), tests: spread(tests.map(t => t.status), FLOW.tests) };
     const topRisks = risks.filter(r => r.status !== 'ferme').sort((a, b) => b.level - a.level || a.order - b.order).slice(0, 5);
@@ -190,10 +190,32 @@
     for (const d of decisions) (d.unlockIds || []).forEach(x => use(d.id, x));
     for (const r of risks) (r.links || []).forEach(x => use(r.id, x));
 
-    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, pace, signals, index, usedBy, updatedAt };
+    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, glossary, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, pace, signals, index, usedBy, updatedAt };
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
+  // ---------- codes and acronyms: each word of the glossary is a code (AR-01, API) or the shape of a family (AR-#, SFS-@-#)
+  const safe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), shape = w => w.code || w.id, isFamily = w => /[#@]/.test(shape(w));
+  const pattern = w => safe(shape(w)).replace(/#/g, '\\d+').replace(/@/g, '[A-Z][A-Z0-9]*');
+  const CODE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9-]+$/; // an id written like a code, not a word such as "catalogue"
+  function codes(P) {
+    if (P.codes) return P.codes;
+    const families = P.glossary.filter(isFamily).map(w => ({ w, re: new RegExp(`^${pattern(w)}$`) })).sort((a, b) => /@/.test(shape(a.w)) - /@/.test(shape(b.w)) || shape(b.w).length - shape(a.w).length);
+    const exact = Object.fromEntries(P.glossary.filter(w => !isFamily(w)).map(w => [shape(w), w]));
+    // in a text, the longest wins; a code is never a part of a longer one. "TT-I*" names a whole family
+    const any = [...new Set([...Object.keys(exact), ...(P.glossary.length ? Object.keys(P.index).filter(id => CODE.test(id)) : [])])].map(safe).concat(families.map(f => pattern(f.w).replace(/\\d\+$/, '(?:\\d+|\\*)'))).sort((a, b) => b.length - a.length);
+    let find = null; if (any.length) try { find = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${any.join('|')})(?![\\p{L}\\p{N}_])(?!-[\\p{L}\\p{N}])(?!\\.\\d)`, 'gu'); } catch (e) { /* a browser from before 2023: the page of the codes still explains them */ }
+    return (P.codes = { families, exact, find });
+  }
+  /** What a code means: its own explanation first, then the one of its family; the item of the project gives its title and its page. */
+  function explain(P, code) {
+    const { families, exact } = codes(P), own = exact[code], family = (families.find(f => f.re.test(code.replace(/\*$/, '1'))) || {}).w, there = P.index[code], word = own || family;
+    if (!word && !(there && CODE.test(code))) return null;
+    const it = there && there.item, titled = there && !(there.kind === 'lot' && !it.title);
+    return { code, kind: family && (own || titled) ? family.title : '', title: titled ? (['lot', 'gate', 'decision'].includes(there.kind) ? it.title : there.title) : word ? word.title : there.title,
+      text: own ? own.text : [it && it.summary && it.summary.replace(/([^.!?…])$/, '$1.'), family && family.text].filter(Boolean).join(' '), context: (word || {}).context || '', href: there ? there.href : '', state: there ? there.state : '' };
+  }
+
   /** Search everywhere: every word must be found; an exact id, then a title, come first. */
   function search(P, q) {
     const words = fold(q).split(/\s+/).filter(Boolean); if (!words.length) return [];
@@ -211,6 +233,7 @@
         ...P.tests.map(t => doc('Tests', 'test', t.id, t.title, `${t.id}, ${t.level}`, '#t-' + t.id, t.status, t.criteria, t.proof, t.notes, t.lots, said(t))),
         ...P.risks.map(r => doc('Risques', 'risk', r.id, r.title, `${r.id}, niveau ${r.level}`, '#r-' + r.id, '', r.mitigation, r.notes, said(r))),
         ...P.lots.map(l => doc('Lots', 'lot', 'lot ' + l.id, `Lot ${l.id}${l.title ? ' : ' + l.title : ''}`, `${l.done} sur ${l.total} terminés`, '#l-' + l.id, '', l.notes, said(l))),
+        ...P.glossary.map(w => doc('Codes et acronymes', 'code', w.example || shape(w), `${w.example || shape(w)} : ${w.title}`, isFamily(w) ? 'Famille de codes' : 'Code ou acronyme', '#c-' + w.id, '', w.text, w.context)),
         ...P.rules.map(r => doc('Règles du projet', 'rules', r.id, r.title, 'Règle', '#regles', '', r.text)),
         ...P.history.map(h => doc('Activité', 'hist', '', h.text, KINDS[h.kind] || '', h.item && P.index[h.item] ? '#f-' + h.item : '#historique', '', h.at)),
       ];
@@ -223,6 +246,6 @@
     }).filter(Boolean).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.d);
   }
 
-  const MODEL = { ENOUGH, STATUS, FLOW, KINDS, PRIORITY, build, search, fold, isoDay, isDay, toDate, addDays, daysBetween };
+  const MODEL = { ENOUGH, STATUS, FLOW, KINDS, PRIORITY, build, search, codes, explain, shape, isFamily, fold, isoDay, isDay, toDate, addDays, daysBetween };
   if (typeof module !== 'undefined' && module.exports) module.exports = MODEL; else root.MODEL = MODEL;
 })(typeof window === 'undefined' ? globalThis : window);

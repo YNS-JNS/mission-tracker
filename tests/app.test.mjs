@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-let site, browser; const PAGES = ['tableau', 'semaine', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'lots', 'regles', 'l-L3', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
+let site, browser; const PAGES = ['tableau', 'semaine', 'roadmap', 'gantt', 'fonctionnalites', 'historique', 'comptes-rendus', 'decisions', 'portes', 'tests', 'risques', 'lots', 'regles', 'codes', 'c-PR', 'c-DEC-2', 'l-L3', 'f-RES-1', 'd-DEC-2', 'g-G1', 't-T-01', 'r-R-1', 'mission-4'];
 before(async () => { site = await serve(); browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); });
 after(async () => { await browser?.close(); site?.close(); });
 async function open(hash = '', opt = {}, prepare) {
@@ -118,4 +118,19 @@ test('hostile text stays text', async () => {
 test('empty and failing data have their own message', async () => {
   let s = await open('', {}, p => p.route('**/project.json', r => r.fulfill({ json: {} }))); assert.match(await s.text(), /Aucune donnée/); await s.close();
   s = await open('', {}, p => p.route('**/project.json', r => r.fulfill({ status: 500 }))); assert.match(await s.text(), /ne se chargent pas/); await s.close();
+});
+
+test('a code is explained where it stands, by mouse and by keyboard, and its link still leads to its page', async () => {
+  const s = await open('d-DEC-2'), card = s.page.locator('#code-card'), code = s.page.locator('.side-panel .mt-tag [data-code="DEC-2"]');
+  await code.hover(); await card.waitFor(); const said = await card.innerText(); for (const x of ['DEC-2', 'Signification', 'Description', 'Contexte', 'Tous les codes']) assert.ok(said.includes(x), x);
+  await s.page.mouse.move(2, 2); await card.waitFor({ state: 'hidden' });
+  await code.focus(); await s.page.keyboard.press('Enter'); await card.waitFor(); assert.ok(await s.page.evaluate(() => document.activeElement.id === 'code-card')); await s.page.keyboard.press('Escape'); assert.ok(await card.isHidden()); assert.ok(await code.evaluate(x => x === document.activeElement), 'the reader is back where they were');
+  await s.page.click('a.dr [data-code="DEC-3"]'); await s.page.waitForFunction(() => location.hash === '#d-DEC-3'); assert.deepEqual(s.problems, []); await s.close();
+});
+test('on a phone, a touch opens the explanation at the bottom of the screen', async () => {
+  const s = await open('d-DEC-2', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), card = s.page.locator('#code-card');
+  await s.page.locator('.side-panel .mt-tag [data-code="DEC-2"]').tap(); await card.waitFor(); const b = await card.boundingBox(); assert.ok(Math.abs(b.y + b.height - 844) < 2 && b.width >= 388); await card.locator('text=Tous les codes').tap(); await s.page.waitForFunction(() => location.hash === '#codes'); assert.ok(await card.isHidden()); await s.close();
+});
+test('the page of the codes explains a code that has no line of its own', async () => {
+  const s = await open('codes'); await s.page.fill('#codes-texte', 'dec-2'); await s.page.waitForSelector('#main h2:has-text("DEC-2")'); assert.match(await s.text(), /Ouvrir la fiche/); await s.page.fill('#codes-texte', 'zzzz'); assert.match(await s.text(), /Aucun code ne correspond/); await s.page.click('#main button:has-text("Effacer") >> nth=0'); assert.match(await s.text(), /Familles de codes/); await s.close();
 });

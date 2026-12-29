@@ -72,3 +72,7 @@ page  ->  Edge Function "welcome"  ->  welcome_claim  ->  mail server
 - **Everything is computed in the page.** Progress and mission states are never stored, so they cannot disagree with the features.
 - **Little motion.** Under 200 ms, opacity and transform only, and only after something the reader did: a tab, a panel, a dialog. Going to another page fades the old one and glides the new one in by 14 px, in the direction of the menu, while the mark of the menu slides to its new place: 270 ms in all. The browser animates pictures (View Transitions), the new page is already usable, and older browsers get a short fade. Live data never moves the page. One longer effect, 600 ms, draws the line of missions when the site opens. Everything stops when the system asks for reduced motion.
 - **Hash addresses** (`#gantt`, `#f-RES-1`), because GitHub Pages serves only real files.
+
+## Codes and acronyms
+
+`MODEL.codes` turns the glossary into one expression, and `MODEL.explain` answers what a code means: its own word first, then its family, with the title and the page of the item when there is one. After each render, `site/js/codes.js` marks the codes in the page: every code, and each acronym once. The explanation opens on hover, on touch and by keyboard, beside the text; a link keeps leading where it led. Tables of figures, the timeline and the original rows of the sheet are left alone. The words belong to the project: they live in the private database, and only invented ones are in `site/demo/project.json`.

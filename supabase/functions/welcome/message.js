@@ -8,6 +8,7 @@ const STEPS = [
 const PAGES = [
   ['Roadmap', 'roadmap', 'les grandes étapes, dans l’ordre'], ['Chronologie', 'gantt', 'les mêmes étapes, placées sur un calendrier'],
   ['Backlog', 'fonctionnalites', 'tout le travail, avec des filtres'], ['Décisions et actions', 'decisions', 'ce qui est décidé et ce qui attend une réponse'],
+  ['Codes et acronymes', 'codes', 'ce que veulent dire les codes et les abréviations du projet'],
   ['Rapports', 'comptes-rendus', 'un résumé à lire, à copier ou à enregistrer en PDF'],
 ];
 const WORDS = [

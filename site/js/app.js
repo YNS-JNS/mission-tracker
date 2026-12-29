@@ -4,14 +4,14 @@
   'use strict';
   const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
   const NAV = [['dash', 'Tableau de bord', 'tableau'], ['week', 'Cette semaine', 'semaine'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Chronologie', 'gantt'], ['list', 'Backlog', 'fonctionnalites'], ['lot', 'Lots', 'lots'], ['hist', 'Activité', 'historique'], ['doc', 'Rapports', 'comptes-rendus']];
-  const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques'], ['rules', 'Règles du projet', 'regles']];
+  const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques'], ['rules', 'Règles du projet', 'regles'], ['code', 'Codes et acronymes', 'codes']];
   const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'];
   const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
   const S = { featView: 'tableau', featTab: 'toutes', filters: {}, regs: {}, sort: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
   let raw = null, P = null, problem = '', who = '', stale = false, timer = 0, originals = {}, opened = false;
 
   // ---------- navigation
-  const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|l|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', l: 'lots', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
+  const route = () => { const x = location.hash.slice(1) || 'tableau', d = /^(f|d|g|t|r|l|c|mission)-(.+)$/.exec(x); return d ? { page: { f: 'fonctionnalites', d: 'decisions', g: 'portes', t: 'tests', r: 'risques', l: 'lots', c: 'codes', mission: 'roadmap' }[d[1]], kind: d[1], id: d[2] } : { page: x, kind: '', id: '' }; };
   const light = () => document.documentElement.dataset.look === 'light';
   const link = ([i, l, p], on, n) => h`<a href="#${p}"${on ? raw_(' aria-current="page"') : ''}>${ic(i)}<span>${l}</span>${n ? h`<b>${n}</b>` : ''}</a>`;
   const owner = () => !!(P && SOURCE.account && SOURCE.account.owner);
@@ -47,7 +47,7 @@
   function page() {
     const r = route();
     if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id); if (r.kind === 'l') return V.lot(P, r.id);
-    const views = { tableau: () => V.dashboard(P), semaine: () => V.week(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
+    const views = { tableau: () => V.dashboard(P), semaine: () => V.week(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), codes: () => V.glossary(P, S, r.id), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
     return (views[r.page] || views.tableau)();
   }
   function render(keep) {
@@ -57,7 +57,7 @@
     const openO = keep ? [...main.querySelectorAll('details.orig[open]')].map(d => [...main.querySelectorAll('details.orig')].indexOf(d)) : [];
     if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses Epics sont enregistrés.') : problem === 'signin' ? V.signin(SOURCE.providers, who) : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
     S.wide = wide.matches; 
-    main.innerHTML = out(page());
+    main.innerHTML = out(page()); CODES.decorate(main, P);
     openO.forEach(i => { const d = main.querySelectorAll('details.orig')[i]; if (d) d.open = true; });
     if (id && $(id)) { $(id).focus({ preventScroll: true }); if (sel && sel[0] != null) try { $(id).setSelectionRange(...sel); } catch (e) { /* not a text field */ } }
     else if (key) { const el = [...main.querySelectorAll(`[data-set="${key[0]}"]`)].find(e => e.dataset.value === key[1]); if (el) el.focus({ preventScroll: true }); }
@@ -77,7 +77,7 @@
   /** A new address: open what it names, go back to the top. */
   let last = null; // the page shown before
   function enter(first) {
-    const r = route(), from = last; last = r; if (r.kind === 'mission') S.open.add(+r.id);
+    const r = route(), from = last; last = r; CODES.hide(); if (r.kind === 'c') S.regs.codes = {}; if (r.kind === 'mission') S.open.add(+r.id);
     if (r.kind === 'd' && P) { const d = P.decisions.find(x => x.id === r.id); if (d && !V.DT.find(t => t[0] === S.decTab)[2](d)) S.decTab = 'toutes'; if (d && !V.within(P, S, 'decisions')(d)) S.regs.decisions = {}; }
     const list = r.kind === 'd' && document.querySelector('.dec') && innerWidth > 999, y = scrollY;
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -116,7 +116,7 @@
     'access-ask': el => { S.removing = el.dataset.value; render(true); }, 'access-remove': el => members(() => SOURCE.access.remove(el.dataset.value), 'Accès retiré.'),
     fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
     kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },
-    ...Object.fromEntries(['decisions', 'portes', 'tests', 'risques'].map(p => ['clear-' + p, () => { S.regs[p] = {}; render(true); }])),
+    ...Object.fromEntries(['decisions', 'portes', 'tests', 'risques', 'codes'].map(p => ['clear-' + p, () => { S.regs[p] = {}; render(true); }])),
     sort: el => { const [p, i] = el.dataset.value.split(':'), was = S.sort[p] || {}; S.sort[p] = was.col !== +i ? { col: +i } : was.down ? {} : { col: +i, down: true }; render(true); }, // up, down, then the usual order
     'clear-filters': () => { S.filters = {}; S.featTab = 'toutes'; render(true); },
     'copy-link': () => copy(location.href, 'Lien copié.'), 'copy-report': () => copy(EXPORTS.text(P, V.report(P, S.report)), 'Rapport copié.'),
@@ -144,7 +144,7 @@
   }, true);
   async function showChanges(d) { // asked again each time: the item may have changed since
     const box = d.querySelector('.orig-body');
-    try { const r = await SOURCE.changes(d.dataset.changes); box.innerHTML = out(V.changes(P, r)); box.classList.remove('muted'); } catch (e) { box.textContent = 'Les modifications ne se chargent pas. Refermez puis rouvrez pour réessayer.'; }
+    try { const r = await SOURCE.changes(d.dataset.changes); box.innerHTML = out(V.changes(P, r)); CODES.decorate(box, P); box.classList.remove('muted'); } catch (e) { box.textContent = 'Les modifications ne se chargent pas. Refermez puis rouvrez pour réessayer.'; }
   }
   async function showOriginal(d) { // the copy of the sheet is read only when someone opens a row
     const k = (P.meta.finalCopy ? 'final-' : '') + d.dataset.orig, box = d.querySelector('.orig-body');
@@ -157,7 +157,7 @@
   function find() {
     const q = $('q').value.trim(), found = q ? search(P, q) : [], g = new Map(); found.forEach(x => { g.has(x.kind) || g.set(x.kind, []); g.get(x.kind).push(x); });
     hits = []; pick = 0;
-    $('hits').innerHTML = out(!q ? h`<p class="muted" style="padding:14px">Cherchez dans les Epics, les Stories, les sous-tâches, les décisions, les portes, les tests, les risques et l’activité.</p>` : !found.length ? h`<p class="muted" style="padding:14px">Aucun résultat pour « ${q} ». Essayez un autre mot ou un identifiant.</p>` : [...g].map(([k, l]) => h`<h3>${k}${l.length > GROUP ? `, ${GROUP} premiers sur ${l.length}` : ''}</h3>${l.slice(0, GROUP).map(x => { hits.push(x); return h`<a href="${x.href}" role="option" id="hit-${hits.length - 1}" aria-selected="${String(hits.length === 1)}">${ic(x.icon)}<span class="grow"><span class="mt-title" style="display:block">${x.title}</span><span class="mt-meta">${x.sub}</span></span>${x.state ? status(x.state) : ''}</a>`; })}`));
+    $('hits').innerHTML = out(!q ? h`<p class="muted" style="padding:14px">Cherchez dans les Epics, les Stories, les sous-tâches, les décisions, les portes, les tests, les risques, les codes et l’activité.</p>` : !found.length ? h`<p class="muted" style="padding:14px">Aucun résultat pour « ${q} ». Essayez un autre mot ou un identifiant.</p>` : [...g].map(([k, l]) => h`<h3>${k}${l.length > GROUP ? `, ${GROUP} premiers sur ${l.length}` : ''}</h3>${l.slice(0, GROUP).map(x => { hits.push(x); return h`<a href="${x.href}" role="option" id="hit-${hits.length - 1}" aria-selected="${String(hits.length === 1)}">${ic(x.icon)}<span class="grow"><span class="mt-title" style="display:block">${x.title}</span><span class="mt-meta">${x.sub}</span></span>${x.state ? status(x.state) : ''}</a>`; })}`));
     $('q').setAttribute('aria-activedescendant', hits.length ? 'hit-0' : ''); $('hits').scrollTop = 0;
   }
   const move = d => { if (!hits.length) return; $('hit-' + pick).setAttribute('aria-selected', 'false'); pick = (pick + d + hits.length) % hits.length; const el = $('hit-' + pick); el.setAttribute('aria-selected', 'true'); el.scrollIntoView({ block: 'nearest' }); $('q').setAttribute('aria-activedescendant', 'hit-' + pick); };

@@ -196,3 +196,16 @@ test('an old gap does not block an unrelated update, a new one does', async () =
   await db.exec("update public.documents set data = data || '{\"deps\": [\"ANCIEN\"]}' where collection = 'features' and id = 'BOR-2'"); await write([await change('features/RES-2', { notes: 'Libre' })]);
   await refused(write([await change('features/RES-2', { deps: ['INCONNU'] })]), /unknown: INCONNU/);
 });
+
+test('a word of the glossary needs its full form, its description and its context', async () => {
+  const term = (id, set) => ({ do: 'add', target: 'registers/glossary/items/' + id, set }), full = { title: 'Interface', text: 'Relie deux logiciels.', context: 'Catalogue' };
+  for (const k of Object.keys(full)) { const { [k]: _, ...rest } = full; await refused(write([term('API', rest)]), new RegExp(k + ' is needed')); }
+  await refused(write([term('API', { ...full, status: 'a_faire' })]), /status cannot be written/); await write([term('API', full)]); await refused(write([term('API', full)]), /already exists/);
+  await refused(write([{ do: 'change', target: 'registers/glossary/items/API', version: await version('registers/glossary'), set: { context: null } }]), /cannot be removed/);
+  await refused(write([await change('features/RES-2', { deps: ['API'] })]), /unknown: API/); // a word is not an item that a work can wait for
+});
+test('the first word creates the glossary, a trial leaves nothing', async () => {
+  await db.exec("select set_config('session_replication_role', 'replica', true); delete from public.documents where collection = 'registers' and id = 'glossary'; select set_config('session_replication_role', 'origin', true)");
+  const first = [{ do: 'add', target: 'registers/glossary/items/QR', set: { title: 'a', text: 'b', context: 'c' } }];
+  await write(first, null, true); assert.equal(await doc('registers/glossary'), undefined); await write(first); assert.equal((await doc('registers/glossary')).data.items.QR.title, 'a');
+});

@@ -1,7 +1,7 @@
 // Mission Tracker, views: each function turns the project P into HTML. Every value goes through h`` and is escaped.
 (function () {
   'use strict';
-  const { ENOUGH, STATUS, FLOW, KINDS, PRIORITY, toDate, isDay, isoDay, addDays, daysBetween, fold } = window.MODEL;
+  const { ENOUGH, STATUS, FLOW, KINDS, PRIORITY, toDate, isDay, isoDay, addDays, daysBetween, fold, explain, shape, isFamily } = window.MODEL;
 
   // ---------- safe HTML
   class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -317,6 +317,18 @@
   }
   const rules = P => [head('Règles du projet', 'Le cadre et les règles de suivi, repris tels quels'), P.rules.length ? P.rules.map(r => panel(r.title, h`<div style="padding-bottom:10px">${text(P, r.text)}</div>`)) : empty('Aucune règle pour l’instant', 'Les règles apparaissent ici dès qu’elles sont enregistrées.')];
 
+  /** Codes and acronyms. A word typed here also finds a code that has no line of its own, such as AR-02 or TT-I7. */
+  function glossary(P, S, id) {
+    const typed = (picked(S, 'codes').texte || '').trim(), q = fold(typed), word = P.glossary.find(w => w.id === id), one = typed ? explain(P, typed.toUpperCase()) || explain(P, typed) : id ? explain(P, word ? word.example || shape(word) : id) : null;
+    const L = P.glossary.filter(w => !(one && shape(w) === one.code) && (!q || fold([shape(w), w.example, w.title, w.text, w.context].join(' ')).includes(q))), by = (a, b) => (a.example || shape(a)).localeCompare(b.example || shape(b), 'fr', { numeric: true });
+    const part = (title, list, first) => list.length > 0 && panel(title, h`<div data-plain>${table([first, 'Signification', 'Description', 'Contexte'], list.map(w => [h`<strong class="nw">${w.example || shape(w)}</strong>`, w.title, w.text, h`<span class="muted">${w.context}</span>`]), 'words')}</div>`, h`<span class="mt-meta">${list.length}</span>`);
+    return [head('Codes et acronymes', 'Ce que veulent dire les codes et les abréviations du projet. Dans les pages, passez sur un code souligné en pointillé, ou touchez-le : son explication s’affiche.'),
+      h`<div class="filters"><label class="sr" for="codes-texte">Chercher un code ou un mot</label><input id="codes-texte" type="search" data-reg="codes:texte" placeholder="Un code ou un mot, comme ${(P.glossary.find(isFamily) || {}).example || 'API'}" value="${typed ? picked(S, 'codes').texte : ''}">${typed ? btn('Effacer', 'clear-codes', 'x') : ''}</div>`,
+      one && panel(h`<span data-plain>${one.code}</span>`, h`<div data-plain style="padding-bottom:12px">${kv([['Signification', one.title], ['Famille', one.kind], ['Description', one.text], ['Contexte', one.context], ['État', one.state && status(one.state)], ['Fiche', one.href && h`<a href="${one.href}">Ouvrir la fiche</a>`]])}</div>`),
+      part('Familles de codes', L.filter(isFamily).sort((a, b) => a.order - b.order), 'Exemple'), part('Codes', L.filter(w => !isFamily(w) && /\d/.test(shape(w))).sort(by), 'Code'), part('Acronymes et mots', L.filter(w => !isFamily(w) && !/\d/.test(shape(w))).sort(by), 'Acronyme'),
+      !L.length && !one && (P.glossary.length ? empty('Aucun code ne correspond', 'Essayez un autre code ou un mot de son explication.', btn('Effacer', 'clear-codes')) : empty('Aucune explication pour l’instant', 'Les codes apparaissent ici dès qu’ils sont expliqués.'))];
+  }
+
   // ---------- decisions and actions
   const DT = [['a-traiter', 'À traiter', d => d.open], ['attendre', 'Peuvent attendre', d => d.status === 'peut_attendre'], ['decidees', 'Décidées', d => d.status === 'decidee' || d.status === 'realisee'], ['toutes', 'Toutes', () => true]];
   function decisions(P, S, id) {
@@ -431,5 +443,5 @@
   const state = (icon, title, sub, act) => h`<div class="center"><div class="mt-state">${ic(icon, 28)}<strong>${title}</strong><span class="muted" style="max-width:44ch">${sub}</span>${act || ''}</div></div>`;
   const originalRow = (O, id, row_) => { if (!O) return null; const r = (O.rows || {})[row_] || Object.values(O.rows || {}).find(x => x[0] === id); return r ? kv(O.columns.map((c, i) => [c, r[i] ? h`<span class="txt">${r[i]}</span>` : h`<span class="muted">vide</span>`])) : null; };
 
-  window.VIEWS = { lotsPage, lot, rules, within, period, h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, week, changes, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
+  window.VIEWS = { lotsPage, lot, rules, glossary, within, period, h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, week, changes, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
 })();
