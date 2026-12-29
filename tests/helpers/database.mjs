@@ -6,6 +6,7 @@ const SUPABASE = `
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
   create schema auth;
   create table auth.identities (user_id uuid not null, provider text not null, identity_data jsonb not null, last_sign_in_at timestamptz);
+  create table auth.sessions (id uuid primary key, user_id uuid not null, created_at timestamptz not null default now(), oauth_client_id uuid);
   create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
   create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   grant usage on schema auth to anon, authenticated, service_role;

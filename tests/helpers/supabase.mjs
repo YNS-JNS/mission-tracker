@@ -16,7 +16,7 @@ export async function supabase() {
   await db.query('select private.restore($1)', [fromProject(sample)]);
   const as = (claims, sql, args) => db.transaction(async t => { await t.exec(`set local role ${claims ? 'authenticated' : 'anon'}`); if (claims) await t.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]); return (await t.query(sql, args)).rows; });
   /** Prepares a page. `who` is signed in already; `next` signs in when the page asks; `refuse` is the reason given instead; `demand` is what an application asks. */
-  const prepare = ({ who, next, refuse, demand } = {}) => async page => {
+  const prepare = ({ who, next, refuse, demand, mail } = {}) => async page => {
     const calls = []; page.calls = calls; let push = null; page.change = () => push && push();
     await page.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.CONFIG = { url: '${URL_}', key: 'sb_publishable_test', providers: ['github', 'google'] };` }));
     await page.route(u => ['/', '/autoriser.html'].includes(u.pathname), async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(SOURCES, () => sources(URL_)) }); });
@@ -37,9 +37,10 @@ export async function supabase() {
       const ask = /^\/auth\/v1\/oauth\/authorizations\/([\w-]+)(\/consent)?$/.exec(u.pathname); // the demand of an application, as the owner sees it
       if (ask) { if (!demand || ask[1] !== demand.id) return json({ code: 404, error_code: 'oauth_authorization_not_found', msg: 'authorization not found' }, 404); if (!ask[2]) return json(demand.known ? { redirect_url: demand.to + '?code=known' } : { authorization_id: demand.id, redirect_uri: demand.to, client: { id: 'x', name: demand.name }, user: { id: 'x', email: 'x' }, scope: 'email' });
         const { action } = q.postDataJSON(); calls.push(action); return json({ redirect_url: demand.to + (action === 'approve' ? '?code=yes' : '?error=access_denied') }); }
+      if (u.pathname === '/functions/v1/welcome') return mail === 'down' ? json({ error: 'mail_refused' }, 502) : json({ sent: true });
       const token = (q.headers().authorization || '').split('.')[1], claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : null;
       try {
-        const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes)$/.exec(u.pathname);
+        const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes|welcome_\w+)$/.exec(u.pathname);
         if (rpc) { const args = Object.values(q.postDataJSON() || {}), rows = await as(claims, `select public.${rpc[1]}(${args.length ? '$1' : ''}) r`, args); return json(rows[0].r === '' ? null : rows[0].r); }
         const id = u.searchParams.get('id');
         if (id) { const rows = await as(claims, "select data from public.documents where collection = 'originals' and id = $1", [id.slice(3)]); return json(rows); }

@@ -21,6 +21,26 @@
 
 To stop it at once: `delete from private.pilots;`. The approval is not part of a backup: after a restore, repeat steps 2 to 6.
 
+## Sign in with Google
+
+1. In Google Cloud, create a project, then the **Google Auth Platform**: audience **External**, scopes `openid`, `email` and `profile` only, and publish the app. These scopes need no review by Google.
+2. Create a client of type **Web application**. Origin: the address of the site without its path. Redirect address: `https://<project>.supabase.co/auth/v1/callback`.
+3. In Supabase, Authentication > Sign In / Providers > **Google**: turn it on and paste the client id and the client secret. The secret goes nowhere else.
+4. Run `npm run configure` again with `google,github`, then publish. Do this last: the button must not appear before Google is on.
+
+An address is recognised the same way with both: it must be in the access list and confirmed by Google or GitHub. A person who uses both with the same address keeps one account.
+
+## Welcome message
+
+Each new reader gets one message after the first sign-in: `supabase/functions/welcome/`.
+
+1. Use an e-mail account made for this, with two-step verification, and create an **application password** in it. Do not use a personal account: this password opens the whole mailbox.
+2. In Supabase, Edge Functions > Secrets, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the application password). `MAIL_HOST` is only for another provider than Gmail; the port is always 465, because Supabase closes 25 and 587.
+3. Deploy the function `welcome`, entry point `index.ts`, **Verify JWT** off: the database verifies every token.
+4. On the access page, the owner asks for a sample and reads it.
+
+A message that fails is tried again at the next visit, three times at most, ten minutes apart. The access page says when it left. To stop the messages, delete `MAIL_PASSWORD`. After a restore, people already welcomed get it once more.
+
 ## Change the project without the assistant
 
 Only for the day the assistant is not available. The site writes nothing, on purpose.

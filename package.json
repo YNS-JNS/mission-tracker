@@ -1,6 +1,6 @@
 {
   "name": "mission-tracker",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Read-only tracker for one project: progress, roadmap, Gantt, registers and reports",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "check": "node scripts/check-public.mjs",
     "test:model": "node --test tests/model.test.mjs",
     "test:database": "node --test tests/database.test.mjs tests/pilot.test.mjs",
-    "test:server": "node --test tests/server.test.mjs",
+    "test:server": "node --test tests/server.test.mjs tests/welcome.test.mjs",
     "test:app": "node --test tests/app.test.mjs tests/online.test.mjs tests/authorize.test.mjs",
     "test": "npm run check && npm run test:model && npm run test:database && npm run test:server && npm run test:app"
   },

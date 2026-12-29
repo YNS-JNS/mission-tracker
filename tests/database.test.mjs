@@ -79,3 +79,27 @@ test('a damaged backup is refused, without showing its content', async () => {
   const good = () => fromProject(structuredClone(sample)); assert.ok(await verify(good()) > 30);
   const twice = good(); twice.documents.push(twice.documents[0]); await refused(verify(twice), /duplicate key/); await refused(verify({ ...good(), documents: [] }), /empty/);
 });
+
+const inSession = (who, id, sql, tool) => db.transaction(async t => { await t.exec('set local role authenticated'); await t.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: uuid(ID[who]), role: 'authenticated', session_id: id, ...(tool && { client_id: tool }) })]); return (await t.query(sql)).rows; });
+test('a session stops after 30 days, or as soon as it is closed', async () => {
+  const id = n => `10000000-0000-4000-8000-00000000000${n}`, me = async (who, n, tool) => (await inSession(who, id(n), 'select public.access_me() r', tool))[0].r;
+  await db.query("insert into auth.sessions values ($1, $2, now() - interval '29 days'), ($3, $2, now() - interval '31 days'), ($4, $5, now() - interval '90 days')", [id(1), uuid(2), id(2), id(3), uuid(1)]);
+  assert.equal((await me('reader', 1)).allowed, true);
+  for (const [who, n] of [['reader', 2], ['reader', 9], ['stranger', 1], ['owner', 3]]) { const r = await me(who, n); assert.deepEqual([r.allowed, r.expired], [false, true], `${who} ${n}`); assert.deepEqual(await inSession(who, id(n), 'select * from public.documents'), []); }
+  const tool = '11111111-2222-4333-8444-555555555555'; await db.query('insert into private.pilots values ($1)', [tool]); assert.equal((await me('owner', 3, tool)).allowed, true, 'the approved application keeps its session'); assert.equal((await me('owner', 9, tool)).allowed, false); await db.exec('delete from private.pilots');
+});
+test('a welcome is booked once, for the caller only', async () => {
+  const claim = async who => (await as(who, 'select public.welcome_claim() r'))[0].r, due = async who => !!(await as(who, 'select public.access_me() r'))[0].r.welcome;
+  for (const who of ['stranger', 'unconfirmed', 'typed']) { assert.equal(await due(who), false); await refused(as(who, 'select public.welcome_claim()'), /not authorised/); await refused(as(who, 'select public.welcome_sent()'), /not authorised/); }
+  await refused(as('anon', 'select public.welcome_claim()'), DENIED); await refused(as('reader', 'select * from private.welcomes'), DENIED); await refused(as('reader', "select private.welcome_due('reader@example.com')"), DENIED);
+  assert.equal(await due('reader'), true); assert.deepEqual(await claim('reader'), { to: 'reader@example.com', sample: false }); assert.equal(await claim('reader'), null, 'two pages open at once'); assert.equal(await due('reader'), false);
+  const later = () => db.exec("update private.welcomes set asked_at = now() - interval '11 minutes'"), row = async () => (await as('owner', 'select public.access_list() r'))[0].r.find(m => m.email === 'reader@example.com');
+  await later(); assert.equal((await row()).welcomeFailed, true); assert.ok(await claim('reader')); await later(); assert.ok(await claim('reader')); await later(); assert.equal(await claim('reader'), null, 'three tries at most');
+  await db.exec('update private.welcomes set tries = 1'); assert.ok(await claim('reader')); await as('reader', 'select public.welcome_sent()'); await later(); assert.equal(await claim('reader'), null, 'never twice'); assert.ok((await row()).welcomedAt); assert.equal((await row()).welcomeFailed, false);
+});
+test('the owner gets samples, a minute apart, and is never welcomed', async () => {
+  assert.equal((await as('owner', 'select public.access_me() r'))[0].r.welcome, undefined); const claim = async () => (await as('owner', 'select public.welcome_claim() r'))[0].r;
+  assert.deepEqual(await claim(), { to: 'owner@example.com', sample: true }); await as('owner', 'select public.welcome_sent()'); assert.equal(await claim(), null);
+  await db.exec("update private.welcomes set asked_at = now() - interval '2 minutes'"); assert.ok(await claim());
+});
+test('a removed access takes its welcome away', async () => { await db.exec("insert into private.members (email) values ('gone@example.com'); insert into private.welcomes (email) values ('gone@example.com')"); await as('owner', "select public.access_remove('gone@example.com')"); assert.equal((await db.query("select 1 from private.welcomes where email = 'gone@example.com'")).rows.length, 0); });

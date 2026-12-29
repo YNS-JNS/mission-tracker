@@ -55,3 +55,18 @@ test('signing out drops the session', async () => { const s = await open('reader
 test('the site refuses to be configured with a secret key', () => {
   assert.throws(() => check(URL_, 'sb_secret_' + 'x'.repeat(12), ['github']), /publishable/); assert.throws(() => check(URL_, 'any.other.key', ['github']), /publishable/); assert.throws(() => check('http://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghijkl', ['github'])); check(URL_, 'sb_publishable_abcdefghijkl', ['github', 'google']);
 });
+
+test('a new reader is welcomed once, the owner is not', async () => {
+  await online.db.exec('delete from private.welcomes'); const count = s => s.page.calls.filter(c => c === 'POST /functions/v1/welcome').length;
+  let s = await open('reader'); await s.page.waitForFunction(() => document.querySelector('h1')); await s.page.waitForTimeout(200); assert.equal(count(s), 1); await s.page.evaluate(() => dispatchEvent(new Event('online'))); await s.page.waitForTimeout(900); assert.equal(count(s), 1); assert.deepEqual(s.problems, []); await s.close();
+  await online.db.exec("insert into private.welcomes (email, tries, asked_at, sent_at) values ('reader@example.com', 1, now(), now())"); s = await open('reader'); await s.page.waitForTimeout(200); assert.equal(count(s), 0); await s.close();
+  s = await open('owner', 'acces'); await s.page.waitForSelector('td:has-text("Envoyé le")'); assert.equal(count(s), 0); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("envoyé à votre adresse")'); assert.equal(count(s), 1); await s.close();
+});
+test('a welcome that fails never disturbs the page, and the owner sees it', async () => {
+  await online.db.exec("delete from private.welcomes"); let s = await open('reader', '', { mail: 'down' }); await s.page.waitForTimeout(300); assert.match(await s.text(), SECRET); await s.close();
+  await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("n’est pas parti")'); await s.close();
+});
+test('an old session asks to sign in again, and shows nothing', async () => {
+  await online.db.exec("create or replace function private.session_ok() returns boolean language sql as 'select false'");
+  const s = await open('reader'); assert.match(await s.text(), /Reconnectez-vous/); assert.doesNotMatch(await s.text(), SECRET); assert.equal(await s.page.locator('[data-act=signin]').count(), 2); assert.equal(await s.page.evaluate(() => localStorage.getItem('mt2-session')), null); await s.close();
+});

@@ -4,8 +4,9 @@
 //   SOURCE.changes(target) -> Promise             { changes, more }, what changed on one item, read only when someone asks for it
 //   SOURCE.account                                null, or { email, owner } once someone authorised is signed in
 //   SOURCE.providers, signIn(provider), signOut() sign-in choices, empty with the sample
+//   SOURCE.welcomeSample() -> Promise             sends the welcome message to the owner, to see it
 //   SOURCE.access.list() / add(email) / remove(email)   the access list, answered by the database to the owner only
-// onError receives { code: 'signin' } when the visitor must sign in, { code: 'denied', email } when their address is not
+// onError receives { code: 'signin', expired } when the visitor must sign in, { code: 'denied', email } when their address is not
 // authorised, anything else for a failure. Without an address in config.js, the fictive sample is served.
 (function () {
   'use strict';
@@ -29,7 +30,7 @@
 
   function online() {
     const PAGE = 1000, AGAIN = 5 * 60e3, RETURN = 'mt2-return', HERE = location.origin + location.pathname;
-    let client = null, failed = '';
+    let client = null, failed = '', welcomed = false;
     // Back from GitHub or Google: the address holds a one-time code, or the reason of a refusal.
     const back = new URLSearchParams(location.search);
     if (back.has('error')) { failed = /not authorised|signups? not allowed/i.test(back.get('error_description') || '') ? 'denied' : 'failed'; history.replaceState(null, '', HERE); }
@@ -42,6 +43,7 @@
       return c;
     });
     const answer = ({ data, error }) => { if (error) throw error; return data; };
+    const welcome = async c => answer(await c.functions.invoke('welcome', { method: 'POST' })); // the database decides if one is due, and to whom
     const api = {
       account: null, providers,
       subscribe(onData, onError) {
@@ -53,6 +55,7 @@
             const { data: { session }, error } = await c.auth.getSession(); if (!session && error && error.name === 'AuthRetryableFetchError') throw error; // no network is not a sign-out
             if (!session) { api.account = null; const code = failed; failed = ''; if (on) onError(code === 'denied' ? { code } : { code: 'signin', failed: !!code }); return; }
             const me = answer(await c.rpc('access_me')); // asked each time: a removed access must stop here too
+            if (me.expired) { api.account = null; await c.auth.signOut({ scope: 'local' }); if (on) onError({ code: 'signin', expired: true }); return; }
             if (!me.allowed) { api.account = null; if (on) onError({ code: 'denied', email: session.user.email }); return; }
             api.account = { email: session.user.email, owner: me.owner };
             const project = { missions: {}, features: {}, history: {}, registers: {}, meta: {} };
@@ -62,6 +65,7 @@
               if (rows.length < PAGE) break;
             }
             if (on) onData(project);
+            if (me.welcome && !welcomed) { welcomed = true; welcome(c).catch(() => {}); } // never in the way of the page; the owner sees a failure in the access list
             if (on && !channel) channel = c.channel('project').on('postgres_changes', { event: '*', schema: 'public', table: 'documents' }, soon).subscribe();
           } catch (e) { if (on) onError(e); } finally { running = false; if (again) { again = false; soon(); } }
         };
@@ -78,6 +82,7 @@
         answer(await (await ready()).auth.signInWithOAuth({ provider, options: { redirectTo: HERE, queryParams: provider === 'google' ? { prompt: 'select_account' } : {} } }));
       },
       async signOut() { api.account = null; await (await ready()).auth.signOut({ scope: 'local' }); },
+      welcomeSample: async () => welcome(await ready()),
       access: {
         list: async () => answer(await (await ready()).rpc('access_list')),
         add: async address => answer(await (await ready()).rpc('access_add', { address })),

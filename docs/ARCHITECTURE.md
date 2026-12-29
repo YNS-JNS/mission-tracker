@@ -34,6 +34,7 @@ One PostgreSQL on Supabase, described by `supabase/migrations/`.
 | `private.changes` | Every change, old and new value |
 | `item_changes` | The last 100 changes of one item, for authorised people. It never says who wrote, and refuses the access list, the originals and the history |
 | `access_me`, `access_list`, `access_add`, `access_remove` | The functions the site can call |
+| `private.welcomes`, `welcome_claim`, `welcome_sent` | One welcome message per new reader. The database gives the caller's own address, once |
 | `private.pilots` | The application allowed to update the project. Empty: nothing can write |
 | `pilot_write`, `pilot_me` | The only way to write, open to that application only |
 | `private.export`, `private.restore` | Backup, and restore into an empty database |
@@ -53,6 +54,16 @@ One assistant, approved by the owner, updates the project over the Model Context
 - **Server.** `supabase/functions/pilot/server.js` offers six tools: `read_project`, `read_week` (the content of a weekly message, with the rules of the page of the week), `list_items`, `read_items`, `try_update`, `update_project`. It passes the caller's token to the database and holds no key.
 - **Rules.** `public.pilot_write` checks that the caller is the owner through an approved client, then each field and value, the version that was read, and that the project has no new gap: a finished item without a date or a proof, a started item without its start date, an unknown id, a finished mission with open features. The change and its line of history are written together, or not at all.
 - **Out of reach.** No delete, no change to history, to original sheets, to the size of a mission once it exists, or to the access list. A milestone can be moved, not removed. A gate opens only with every condition met, dated, and a line of history. A comment can be added, never changed nor removed. Those stay with the database administrator.
+
+## Sessions and welcome message
+
+```
+page  ->  Edge Function "welcome"  ->  welcome_claim  ->  mail server
+          (mail password only)         (is one due? to whom?)
+```
+
+- **Sessions.** Supabase renews the short token of the page by itself. The database refuses a session older than 30 days, and one that was closed: the page then asks to sign in again. The setting of Supabase for this belongs to its paid plan, so the rule is in `private.session_ok`. The approved application is not concerned by the 30 days.
+- **Welcome.** The page calls the function when the database says that a message is due. The function sends nothing to an address found in a request: it asks the database, with the token of the person. A failure never blocks the page.
 
 ## Choices
 

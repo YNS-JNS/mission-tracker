@@ -55,7 +55,7 @@
     const main = $('main'), f = document.activeElement, id = keep && f && main.contains(f) && f.id, sel = id && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
     const key = f && main.contains(f) && f.dataset && f.dataset.set ? [f.dataset.set, f.dataset.value] : null, x = keep && $('gs') ? $('gs').scrollLeft : null;
     const openO = keep ? [...main.querySelectorAll('details.orig[open]')].map(d => [...main.querySelectorAll('details.orig')].indexOf(d)) : [];
-    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses Epics sont enregistrés.') : problem === 'signin' ? V.signin(SOURCE.providers, who === 'failed') : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
+    if (!P) { if (problem) main.innerHTML = out(problem === 'empty' ? state('doc', 'Aucune donnée pour l’instant', 'Le projet apparaît ici dès que ses Epics sont enregistrés.') : problem === 'signin' ? V.signin(SOURCE.providers, who) : problem === 'denied' ? V.denied(who, SOURCE.providers) : state('risk', 'Les données ne se chargent pas', 'Le projet n’est pas touché. Vérifiez votre connexion, puis réessayez dans un instant.', btn('Réessayer', 'retry'))); return; }
     S.wide = wide.matches; 
     main.innerHTML = out(page());
     openO.forEach(i => { const d = main.querySelectorAll('details.orig')[i]; if (d) d.open = true; });
@@ -112,6 +112,7 @@
     theme: () => { if (light()) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = 'light'; try { localStorage.setItem('mt2-look', light() ? 'light' : 'dark'); } catch (e) { /* private browsing */ } chrome(); },
     signin: async el => { el.disabled = true; try { await SOURCE.signIn(el.dataset.value); } catch (e) { el.disabled = false; toast('La connexion ne démarre pas. Réessayez dans un instant.'); } },
     signout: async () => { try { await SOURCE.signOut(); } catch (e) { /* the session is dropped here in any case */ } location.replace(location.pathname); },
+    'welcome-sample': async el => { el.disabled = true; try { const r = await SOURCE.welcomeSample(); toast(r && r.sent ? 'E-mail d’essai envoyé à votre adresse.' : 'Un essai vient déjà de partir. Attendez une minute.'); } catch (e) { toast('L’e-mail n’est pas parti. Vérifiez les réglages d’envoi.'); } el.disabled = false; if (route().page === 'acces') members(); },
     'access-ask': el => { S.removing = el.dataset.value; render(true); }, 'access-remove': el => members(() => SOURCE.access.remove(el.dataset.value), 'Accès retiré.'),
     fold: () => { const all = P.missions.every(m => S.open.has(m.order)); S.open = new Set(all ? [] : P.missions.map(m => m.order)); render(true); },
     kan: el => { const k = el.dataset.value; S.kanOpen.has(k) ? S.kanOpen.delete(k) : S.kanOpen.add(k); render(true); },
@@ -172,7 +173,7 @@
     stop = SOURCE.subscribe(data => { clearTimeout(timer); stale = false; raw = data; update(); }, e => {
       if (!e || !['signin', 'denied'].includes(e.code)) { fail('error'); return; }
       clearTimeout(timer); raw = P = null; originals = {}; S.members = null; opened = false; $('offline').hidden = true; document.querySelectorAll('dialog[open]').forEach(d => d.close()); // nothing of the project stays on screen
-      problem = e.code; who = e.code === 'denied' ? e.email || '' : e.failed ? 'failed' : ''; render();
+      problem = e.code; who = e.code === 'denied' ? e.email || '' : e.failed ? 'failed' : e.expired ? 'expired' : ''; render();
     });
   }
   addEventListener('hashchange', () => { if (P) enter(); else chrome(); });
