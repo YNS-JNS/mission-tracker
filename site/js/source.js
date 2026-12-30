@@ -1,5 +1,5 @@
 // Mission Tracker, data source. The rest of the app only knows this interface:
-//   SOURCE.subscribe(onData, onError) -> stop()   onData receives { missions, features, history, registers, meta }, again after each change
+//   SOURCE.subscribe(onData, onError) -> stop()   onData receives { missions, features, history, registers, meta }, again after each change, and days for the owner
 //   SOURCE.original(name) -> Promise              one archived sheet, read only when someone opens an original row
 //   SOURCE.changes(target) -> Promise             { changes, more }, what changed on one item, read only when someone asks for it
 //   SOURCE.account                                null, or { email, owner } once someone authorised is signed in
@@ -64,9 +64,10 @@
               for (const r of rows) if (r.collection === 'meta') { if (r.id === 'state') project.meta = r.data; } else project[r.collection][r.id] = r.data;
               if (rows.length < PAGE) break;
             }
+            if (me.owner) project.days = await c.from('days').select('day,items,updated_at').order('day', { ascending: false }).limit(8).then(r => (r.error ? null : r.data), () => null); // the owner's private list; the project shows even without it
             if (on) onData(project);
             if (me.welcome && !welcomed) { welcomed = true; welcome(c).catch(() => {}); } // never in the way of the page; the owner sees a failure in the access list
-            if (on && !channel) channel = c.channel('project').on('postgres_changes', { event: '*', schema: 'public', table: 'documents' }, soon).subscribe();
+            if (on && !channel) { const on_ = (ch, table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, soon); channel = on_(c.channel('project'), 'documents'); if (me.owner) on_(channel, 'days'); channel.subscribe(); }
           } catch (e) { if (on) onError(e); } finally { running = false; if (again) { again = false; soon(); } }
         };
         const soon = () => { clearTimeout(wait); wait = setTimeout(load, 400); }; // several changes often land together

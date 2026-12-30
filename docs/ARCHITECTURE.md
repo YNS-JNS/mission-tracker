@@ -36,6 +36,7 @@ One PostgreSQL on Supabase, described by `supabase/migrations/`.
 | `access_me`, `access_list`, `access_add`, `access_remove` | The functions the site can call |
 | `private.welcomes`, `welcome_claim`, `welcome_sent` | One welcome message per new reader. The database gives the caller's own address, once |
 | `private.invitations`, `invite_claim`, `invite_sent` | One invitation per added address, sent again only on request. Owner only, readers of the list only, a minute apart |
+| `public.days`, `pilot_day` | The private list of the day: one row per day, links to existing Stories and sub-tasks. Read by the owner only (row level security, live updates included), written by the approved tool only |
 | `private.pilots` | The application allowed to update the project. Empty: nothing can write |
 | `pilot_write`, `pilot_me` | The only way to write, open to that application only |
 | `private.export`, `private.restore` | Backup, and restore into an empty database |
@@ -66,6 +67,7 @@ page  ->  Edge Function "welcome"  ->  welcome_claim  ->  mail server
 - **Sessions.** Supabase renews the short token of the page by itself. The database refuses a session older than 30 days, and one that was closed: the page then asks to sign in again. The setting of Supabase for this belongs to its paid plan, so the rule is in `private.session_ok`. The approved application is not concerned by the 30 days.
 - **Welcome.** The page calls the function when the database says that a message is due. The function sends nothing to an address found in a request: it asks the database, with the token of the person. A failure never blocks the page.
 - **Invitation.** After `access_add`, the owner's page calls the same function with `{ invite: address }`. `invite_claim` refuses anyone else and gives an address back only when it is in the access list. A failed message does not undo the access: the list says so and offers to send it again.
+- **List of the day.** The page `#aujourdhui` exists for the owner only: a reader gets no link, sends no request and would receive no row. The list only points to work that already exists, so the progress never counts it. Unfinished work is carried over and shows since when. It is kept out of `private.changes` and of the backup, which other people may be able to open: after a restore, the list is prepared again.
 
 ## Choices
 

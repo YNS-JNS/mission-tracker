@@ -209,3 +209,26 @@ test('the first word creates the glossary, a trial leaves nothing', async () => 
   const first = [{ do: 'add', target: 'registers/glossary/items/QR', set: { title: 'a', text: 'b', context: 'c' } }];
   await write(first, null, true); assert.equal(await doc('registers/glossary'), undefined); await write(first); assert.equal((await doc('registers/glossary')).data.items.QR.title, 'a');
 });
+
+// ---------- list of the day
+const TOMORROW = new Date(Date.now() + 864e5).toISOString().slice(0, 10), YESTERDAY = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+const plan = (items, day = DAY, who = pilot) => as(who, 'select public.pilot_day($1, $2) r', [day, JSON.stringify(items)]).then(r => r[0].r);
+test('the list of the day: written by the approved tool only, read by the owner only', async () => {
+  const items = [{ target: 'features/RES-2', note: 'Livrer l’export' }], was = await everything();
+  for (const who of [['owner'], ['owner', OTHER], ['reader'], ['reader', TOOL], ['stranger'], ['stranger', TOOL]]) await refused(plan(items, DAY, who), /pilot only/, '42501');
+  assert.deepEqual(await plan(items), { day: DAY, items: 1, left: [] }); assert.equal(await everything(), was, 'the project and its record do not change');
+  for (const [who, n] of [[['owner'], 1], [pilot, 1], [['reader'], 0], [['stranger'], 0], [['owner', OTHER], 0], [['reader', TOOL], 0]]) assert.equal((await as(who, 'select * from public.days')).length, n, who.join());
+  for (const who of [['owner'], pilot, ['reader']]) for (const sql of ["insert into public.days values ('2030-01-01', '[]')", "update public.days set items = '[]'", 'delete from public.days']) await refused(as(who, sql), /permission denied/, '42501');
+  for (const role of ['anon', 'service_role']) { await db.exec(`savepoint ask; set local role ${role}`); await refused(db.query('select * from public.days'), /permission denied/); await db.exec('rollback to savepoint ask'); }
+  assert.doesNotMatch(JSON.stringify((await db.query('select private.export() e')).rows[0].e), /Livrer l’export/, 'not in the backup');
+});
+test('the list of the day: what is refused leaves the last list in place', async () => {
+  await plan([{ target: 'features/RES-2' }]); const one = { target: 'features/RES-2' }, done = (await db.query("select id from public.documents where collection = 'features' and data ->> 'status' = 'terminee' limit 1")).rows[0].id;
+  for (const [items, re, day] of [[null, /list of 5/], [{}, /list of 5/], [Array(6).fill(one), /list of 5/], [[one, one], /already in the list/], [['x'], /made of target/], [[{ ...one, who: 'x' }], /made of target/], [[{ target: 'missions/m01' }], /a target is/], [[{}], /a target is/], [[{ target: 'features/NOPE' }], /does not exist/], [[{ target: 'features/RES-2/tasks/nope' }], /does not exist/],
+    [[{ target: 'features/' + done }], /already finished/], [[{ ...one, note: 'a\nb' }], /one line/], [[{ ...one, note: 'a'.repeat(301) }], /one line/], [[{ ...one, note: 3 }], /one line/], [[one], /today or tomorrow/, YESTERDAY], [[one], /today or tomorrow/, LATER], [[one], /today or tomorrow/, null]]) await refused(plan(items, day === undefined ? DAY : day), re);
+  assert.deepEqual((await as(['owner'], 'select items from public.days'))[0].items, [one]);
+});
+test('the list of the day: written again the same day, and what is left from the day before is named', async () => {
+  await plan([{ target: 'features/RES-2' }, { target: 'features/RES-3' }]); await plan([{ target: 'features/RES-3' }, { target: 'features/RES-2' }]); assert.equal((await as(['owner'], 'select * from public.days')).length, 1);
+  assert.deepEqual((await plan([{ target: 'features/RES-3' }], TOMORROW)).left, ['features/RES-2']); assert.deepEqual((await plan([], TOMORROW)).left.sort(), ['features/RES-2', 'features/RES-3']);
+});

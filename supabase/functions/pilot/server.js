@@ -3,13 +3,14 @@
 // verifies it and decides. See the last pilot_write in supabase/migrations/ for what can be written.
 // Answers both ways of speaking MCP over HTTP: with a handshake (2025 versions) and without (2026-07-28).
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
-const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.4.0' }, META = 'io.modelcontextprotocol/';
+const INFO = { name: 'mission-tracker', title: 'Mission Tracker', version: '1.5.0' }, META = 'io.modelcontextprotocol/';
 const ORIGINS = ['https://claude.ai', 'https://claude.com']; // a browser page from anywhere else is refused
 const MAX_BODY = 300_000, WAIT = 8000, PART = '[A-Za-z0-9][A-Za-z0-9._-]{0,79}';
 const INSTRUCTIONS = `One project, updated only through update_project; the team reads it on a site.
 Read an item with read_items just before changing it, and pass the version you read. Use try_update first when an update touches several items.
 Texts are written in French, for the whole team, with the words of the site: a mission is an Epic, a feature a Story, a task a sous-tâche. Never invent a date or a proof: leave the field out. Never write a secret or a customer's data.
-Nothing can be deleted, and the history cannot be corrected: write it right the first time.`;
+Nothing can be deleted, and the history cannot be corrected: write it right the first time.
+The list of the day (read_days, plan_day) is private: only the owner sees it. It names work that already exists, so prepare an item with update_project first when it is missing.`;
 
 const FIELDS = `Fields by kind of target. Days are YYYY-MM-DD; "past" days cannot be in the future; ids are lists of item ids.
 - features/ID and features/ID/tasks/ID: title, status (a_faire, prete, en_cours, a_valider, terminee), priority (haute, normale), summary, description, acceptance, notes, startedAt and finishedAt (past), targetStart, targetEnd, targetSource (estimation, classeur), blocked {reason, by: ids, since}, deps and testIds (ids), lot, ownerRole, references. A feature also has sheetGap, and mission (only when it is added).
@@ -52,6 +53,8 @@ export const TOOLS = [
   { name: 'read_items', title: 'Lire des éléments', description: 'The full content of up to 30 items, each with the version needed to change it. Targets are written as in update_project.', inputSchema: object({ targets: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' } } }, ['targets']), annotations: READ },
   { name: 'try_update', title: 'Essayer une mise à jour', description: 'Checks an update and shows what would change, without writing anything. Same arguments as update_project.', inputSchema: UPDATE, annotations: READ },
   { name: 'update_project', title: 'Mettre à jour le projet', description: `Writes changes and their line of history in one step. If one part is refused, nothing is written.\n${FIELDS}`, inputSchema: UPDATE, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+  { name: 'read_days', title: 'Lire les listes du jour', description: 'The private list of the day, for the last eight days: each item with its title, status and note.', inputSchema: object({}), annotations: READ },
+  { name: 'plan_day', title: 'Préparer la liste du jour', description: 'Writes the whole list of today or tomorrow, 5 items at most, in the order of the work. Sending it again replaces it; a past day cannot change. It changes nothing in the project. The answer names in `left` what the day before had unfinished and is not in the new list: carry it over, or tell the owner why not.', inputSchema: object({ day: text('YYYY-MM-DD, the day where the owner lives'), items: { type: 'array', maxItems: 5, items: object({ target: text('features/ID or features/ID/tasks/ID, not finished'), note: text('one short line in French: what finished means today') }, ['target']) } }, ['day', 'items']), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
 ];
 
 /** A refusal that the assistant can read and act on. */
@@ -70,6 +73,7 @@ function database({ url, key, fetch }, token) {
   };
   return {
     rows: query => ask('documents?' + query),
+    days: () => ask('days?select=day,items,updated_at&order=day.desc&limit=8'),
     call: (name, args = {}, write = false) => ask('rpc/' + name, { method: 'POST', body: JSON.stringify(args), write }),
   };
 }
@@ -125,6 +129,14 @@ const RUN = {
     });
     const names = [...new Set(wanted.map(w => `and(collection.eq.${w.collection},id.eq."${w.id}")`))].join(','), rows = await db.rows('select=collection,id,version,data&or=' + encodeURIComponent(`(${names})`));
     return wanted.map(w => { const r = rows.find(x => x.collection === w.collection && x.id === w.id), data = w.place.reduce((o, k) => o && Object.hasOwn(o, k) ? o[k] : undefined, r?.data); return data ? { target: w.target, version: r.version, data } : { target: w.target, missing: true }; });
+  },
+  async read_days(_, db) {
+    const [days, rows] = await Promise.all([db.days(), db.rows('select=id,data&collection=eq.features')]), all = new Map(work(rows).map(i => [i.target, i]));
+    return days.map(d => ({ day: d.day, updatedAt: d.updated_at, items: d.items.map(i => ({ ...line({ ...all.get(i.target), target: i.target }), ...(i.note && { note: i.note }) })) }));
+  },
+  plan_day: ({ day, items }, db) => {
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || Number.isNaN(Date.parse(day))) throw new Refusal('day must be a day, YYYY-MM-DD');
+    return db.call('pilot_day', { day, items: items ?? null }, true);
   },
   try_update: (args, db) => db.call('pilot_write', { operations: args.operations, event: args.event ?? null, dry: true }),
   update_project: (args, db) => db.call('pilot_write', { operations: args.operations, event: args.event ?? null, dry: false }, true),

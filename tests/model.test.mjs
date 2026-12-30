@@ -109,3 +109,12 @@ test('codes: only whole codes are found, the longest first, and the most precise
   delete r.registers.glossary; const none = M.build(r, TODAY); assert.equal(M.codes(none).find, null, 'a project without a glossary shows as before');
 });
 test('codes: the search finds them', () => assert.ok(M.search(P, 'pull request').some(x => x.href === '#c-PR')));
+
+test('the list of the day links to existing work and changes no figure', () => {
+  const f = (status, more) => ({ title: status, mission: 'm1', status, ...more }), raw = { missions: { m1: { title: 'M', order: 1 } }, features: { A: f('en_cours'), B: f('terminee', { finishedAt: '2026-01-14', proofs: [{ type: 'pr', ref: '1' }] }), C: f('a_faire', { tasks: { c1: { title: 'c1', status: 'a_faire' } } }) } };
+  const plain = M.build(raw, '2026-01-15'), of = days => M.build({ ...raw, days }, '2026-01-15'), T = (...l) => l.map(target => ({ target })), A = 'features/A', B = 'features/B', c1 = 'features/C/tasks/c1';
+  assert.equal(plain.daily, null); let P = of([{ day: '2026-01-15', items: T(A, c1) }, { day: '2026-01-14', items: T(A, B) }, { day: '2026-01-13', items: T(A, B) }, { day: '2026-01-11', items: T(c1) }]);
+  assert.equal(P.percent, plain.percent); assert.deepEqual(P.totals, plain.totals); assert.equal(P.daily.ready, true); assert.deepEqual(P.daily.items.map(x => [x.item.id, x.since]), [['A', '2026-01-13'], ['c1', '2026-01-15']]);
+  assert.deepEqual(P.daily.past.map(d => d.items.map(x => x.done)), [[false, true], [false, false], [false]], 'finished counts from its own day');
+  P = of([{ day: '2026-01-16', items: T(c1) }, { day: '2026-01-14', items: T(A, B, 'features/GONE') }]); assert.equal(P.daily.ready, false); assert.deepEqual(P.daily.items.map(x => x.item.id), ['A']); assert.deepEqual(of([]).daily.items, []);
+});

@@ -28,6 +28,8 @@ export async function rest() {
       const rpc = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname)?.[1], a = body && JSON.parse(body);
       if (rpc === 'pilot_me') return json((await run('select public.pilot_me() r'))[0].r);
       if (rpc === 'pilot_write') return json((await run('select public.pilot_write($1, $2, $3) r', [JSON.stringify(a.operations ?? null), a.event && JSON.stringify(a.event), a.dry]))[0].r);
+      if (rpc === 'pilot_day') return json((await run('select public.pilot_day($1, $2) r', [a.day, JSON.stringify(a.items)]))[0].r);
+      if (u.pathname === '/rest/v1/days') return json(await run('select day::text, items, updated_at from public.days order by day desc limit 8'));
       const q = u.searchParams, order = q.has('order') ? "order by data ->> 'at' desc" : 'order by collection, id';
       return json(await run(`select ${q.get('select')} from public.documents where ${where(q)} ${order} limit ${+(q.get('limit') || 1000)}`));
     } catch (e) { return json({ code: e.code, message: e.message, hint: e.hint }, /^PT(\d+)$/.exec(e.code)?.[1] | 0 || (e.code === '42501' ? 403 : 400)); }

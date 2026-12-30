@@ -30,6 +30,14 @@
   const spread = (states, flow) => [...new Set([...flow, ...states])].map(k => [k, states.filter(s => s === k).length]).filter(x => x[1]);
   const num = x => (Number.isFinite(+x) ? +x : 0);
 
+  /** days: [{ day, items: [{ target, note }], updated_at }]. Without a list for today, what the last one left unfinished is shown. */
+  function planOf(days, features, today) {
+    const all = [...days].filter(d => d.day <= today).sort((a, b) => (a.day < b.day ? 1 : -1)), find = t => { const [, f, , k] = t.split('/'), x = features.find(y => y.id === f); return x && k ? x.tasks.find(y => y.id === k) : x; };
+    const ready = !!all[0] && all[0].day === today, since = t => { let j = 0; while (all[j + 1] && all[j + 1].items.some(x => x.target === t)) j++; return all[j].day; };
+    const items = all.length ? all[0].items.map(x => ({ item: find(x.target), note: x.note || '', since: since(x.target) })).filter(x => x.item && (ready || !x.item.done)) : [];
+    const past = all.slice(ready ? 1 : 0).map(d => ({ day: d.day, items: d.items.map(x => find(x.target)).filter(Boolean).map(item => ({ item, done: item.done && !!item.finishedAt && item.finishedAt <= d.day })) }));
+    return { ready, day: all.length ? all[0].day : '', updatedAt: ready ? all[0].updated_at : '', items, done: items.filter(x => x.item.done).length, past };
+  }
   function build(raw, today) {
     today = today || isoDay(new Date());
     const missions = Object.entries(raw.missions || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => a.order - b.order);
@@ -184,13 +192,16 @@
     const whole = weeks.filter(w => !w.now), timed = ended.filter(x => isDay(x.startedAt) && x.startedAt <= x.finishedAt), mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
     const pace = { weeks, whole: whole.length, perWeek: mean(whole.map(w => w.done)), timed: timed.length, days: timed.length >= ENOUGH ? mean(timed.map(x => daysBetween(x.startedAt, x.finishedAt) + 1)) : null };
 
+    // the list of the day, given to the owner only. An item is a link to a feature or a task: nothing is counted twice.
+    const daily = raw.days ? planOf(raw.days, features, today) : null;
+
     // reverse links
     const usedBy = {}; const use = (from, to) => { (usedBy[to] = usedBy[to] || []).includes(from) || usedBy[to].push(from); };
     for (const f of features) for (const it of [f, ...f.tasks]) { (it.deps || []).forEach(x => use(it.id, x)); (it.testIds || []).forEach(x => use(it.id, x)); ((it.blocked || {}).by || []).forEach(x => use(it.id, x)); }
     for (const d of decisions) (d.unlockIds || []).forEach(x => use(d.id, x));
     for (const r of risks) (r.links || []).forEach(x => use(r.id, x));
 
-    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, glossary, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, pace, signals, index, usedBy, updatedAt };
+    return { today, meta, missions, features, decisions, gates, tests, risks, history, totals, lots, units, rules, glossary, spreads, topRisks, percent, points, size, current, curve, blockers: Object.values(blockers), week, daily, pace, signals, index, usedBy, updatedAt };
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();

@@ -22,8 +22,8 @@ export async function supabase() {
     await page.route(u => ['/', '/autoriser.html'].includes(u.pathname), async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(SOURCES, () => sources(URL_)) }); });
     if (who) await page.addInitScript(s => { if (!sessionStorage.getItem('once')) { localStorage.setItem('mt2-session', s); sessionStorage.setItem('once', '1'); } }, JSON.stringify(session(who)));
     await page.routeWebSocket(u => u.href.startsWith(URL_.replace('https', 'wss')), ws => ws.onMessage(m => {
-      const [join, ref, topic, event] = JSON.parse(m), send = (e, payload, r = null) => ws.send(JSON.stringify([join, r, topic, e, payload]));
-      if (event === 'phx_join') { send('phx_reply', { status: 'ok', response: { postgres_changes: [{ id: 7, event: '*', schema: 'public', table: 'documents' }] } }, ref); push = () => send('postgres_changes', { ids: [7], data: { type: 'UPDATE', schema: 'public', table: 'documents', commit_timestamp: '2026-01-01T00:00:00Z', columns: [], record: {}, old_record: {}, errors: null } }); }
+      const [join, ref, topic, event, ask] = JSON.parse(m), send = (e, payload, r = null) => ws.send(JSON.stringify([join, r, topic, e, payload]));
+      if (event === 'phx_join') { page.live = ask.config.postgres_changes.map(x => x.table); send('phx_reply', { status: 'ok', response: { postgres_changes: ask.config.postgres_changes.map((x, i) => ({ id: 7 + i, ...x })) } }, ref); push = () => send('postgres_changes', { ids: [7], data: { type: 'UPDATE', schema: 'public', table: 'documents', commit_timestamp: '2026-01-01T00:00:00Z', columns: [], record: {}, old_record: {}, errors: null } }); }
       else send('phx_reply', { status: 'ok', response: {} }, ref);
     }));
     await page.route(URL_ + '/**', async route => {
@@ -43,6 +43,7 @@ export async function supabase() {
       try {
         const rpc = /^\/rest\/v1\/rpc\/(access_\w+|item_changes|welcome_\w+)$/.exec(u.pathname);
         if (rpc) { const args = Object.values(q.postDataJSON() || {}), rows = await as(claims, `select public.${rpc[1]}(${args.length ? '$1' : ''}) r`, args); return json(rows[0].r === '' ? null : rows[0].r); }
+        if (u.pathname === '/rest/v1/days') return json(await as(claims, 'select day::text, items, updated_at from public.days order by day desc limit 8'));
         const id = u.searchParams.get('id');
         if (id) { const rows = await as(claims, "select data from public.documents where collection = 'originals' and id = $1", [id.slice(3)]); return json(rows); }
         const from = +(u.searchParams.get('offset') || 0), limit = +(u.searchParams.get('limit') || 1000);

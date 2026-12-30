@@ -36,6 +36,10 @@ Each address added on the access page gets an invitation at once, with the link 
 
 An address added before the invitations existed, or whose message failed, has a button in the list to send one.
 
+## List of the day
+
+The assistant writes it with `plan_day` (5 items at most, today or tomorrow) and reads it with `read_days`. Install in this order: migration `20270105000000_days.sql`, Edge Function `pilot`, then the site. The site works without the first two; only the page of the day says that its list does not load.
+
 1. Use an e-mail account made for this, with two-step verification, and create an **application password** in it. Do not use a personal account: this password opens the whole mailbox.
 2. In Supabase, Edge Functions > Secrets, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the application password: 16 letters, with or without the spaces Google shows; not the password of the account). `MAIL_HOST` is only for another provider than Gmail; the port is always 465, because Supabase closes 25 and 587.
 3. Deploy the function `welcome`, entry point `index.ts`, **Verify JWT** off: the database verifies every token.

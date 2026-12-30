@@ -119,6 +119,19 @@
       h`<p class="mt-meta">Un ticket est « possible » quand tout ce qui le bloquait est terminé.</p>`];
   }
 
+  // ---------- list of the day, owner only
+  function day(P) {
+    const D = P.daily, top = sub => head('Aujourd’hui', [cap(fmt(P.today, { weekday: 'long', day: 'numeric', month: 'long' })), '. Cette page est visible par vous seul.', sub]);
+    if (!D) return [top(), h`<div class="note" role="alert">${ic('risk')}<span>La liste ne se charge pas. Le projet n’est pas touché. Rechargez la page dans un instant.</span></div>`];
+    const where = x => (x.feature ? x.feature.title : `Epic ${x.missionRef ? x.missionRef.order : ''}`);
+    const line = ({ item: x, note, since }) => row([x.title, mark(x)], [where(x), note && [new Raw('<br>'), note], x.isBlocked && [new Raw('<br>'), 'Bloqué : ', linked(P, x.blocked.reason)], !x.done && since < P.today && [new Raw('<br>'), late(`Reporté, prévu depuis le ${short(since)}`)]], status(x.state), '#f-' + (x.feature || x).id);
+    const none = t => h`<p class="muted" style="padding-bottom:10px">${t}</p>`, count = (a, b) => h`<span class="mt-meta">${a} sur ${b} ${b > 1 ? 'terminés' : 'terminé'}</span>`;
+    return [top(D.updatedAt && ` Mise à jour à ${time(D.updatedAt)}.`),
+      panel(D.ready ? 'À terminer aujourd’hui' : D.items.length ? `Non terminé le ${short(D.day)}` : 'À terminer aujourd’hui', [!D.ready && none('La liste d’aujourd’hui n’est pas encore préparée.'), D.items.map(line), D.ready && !D.items.length && none('Rien n’est prévu aujourd’hui.')], D.ready && D.items.length ? count(D.done, D.items.length) : ''),
+      D.past.length ? panel('Jours précédents', D.past.map(d => row(cap(fmt(d.day, { weekday: 'long', day: 'numeric', month: 'long' })), d.items.map((x, i) => [i ? ', ' : '', h`<a href="#f-${(x.item.feature || x.item).id}">${x.item.title}</a>`]), count(d.items.filter(x => x.done).length, d.items.length)))) : '',
+      h`<p class="mt-meta">Chaque ligne renvoie à un ticket du projet. L’avancement général change seulement quand ce ticket est terminé.</p>`];
+  }
+
   // ---------- dashboard
   function curve(P) { // drawn at its real width, so that the labels keep their size
     const W = Math.max(240, innerWidth > 1000 ? Math.min(650, Math.round((Math.min(1500, innerWidth - 224) - 78) * .6 - 36)) : innerWidth > 760 ? Math.round((innerWidth - 66) * .6 - 36) : innerWidth - 70), E = W - 60;
@@ -445,5 +458,5 @@
   const state = (icon, title, sub, act) => h`<div class="center"><div class="mt-state">${ic(icon, 28)}<strong>${title}</strong><span class="muted" style="max-width:44ch">${sub}</span>${act || ''}</div></div>`;
   const originalRow = (O, id, row_) => { if (!O) return null; const r = (O.rows || {})[row_] || Object.values(O.rows || {}).find(x => x[0] === id); return r ? kv(O.columns.map((c, i) => [c, r[i] ? h`<span class="txt">${r[i]}</span>` : h`<span class="muted">vide</span>`])) : null; };
 
-  window.VIEWS = { lotsPage, lot, rules, glossary, within, period, h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, week, changes, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
+  window.VIEWS = { lotsPage, lot, rules, glossary, within, period, h, raw: s => new Raw(s), out, esc, ic, glyph, status, dashboard, week, day, changes, roadmap, gantt, features, filtered, feature, history, decisions, gates, tests, test, risks, risk, reports, report, reportList, state, btn, signin, denied, access, originalRow, inPeriod, HT, FTABS, DT, TT, lots, proofsShort, short, long, stamp, featureDate, missionDate, range };
 })();

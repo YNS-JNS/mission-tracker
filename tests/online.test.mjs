@@ -76,6 +76,24 @@ test('a welcome that fails never disturbs the page, and the owner sees it', asyn
   await online.db.exec("insert into private.welcomes (email, tries, asked_at) values ('reader@example.com', 1, now() - interval '5 minutes')"); s = await open('owner', 'acces', { mail: 'down' }); await s.page.waitForSelector('td:has-text("Guide non envoyé")'); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector('#toast:has-text("Réessayez dans quelques minutes")'); await s.close();
   for (const [mail, words] of [['mail_login_refused', 'Gmail refuse'], ['mail_not_configured', 'MAIL_PASSWORD']]) { s = await open('owner', 'acces', { mail }); await s.page.click('[data-act=welcome-sample]'); await s.page.waitForSelector(`#toast:has-text("${words}")`); await s.close(); }
 });
+const ago = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }; // the day of the page
+const days = async (...list) => { await online.db.exec('delete from public.days'); for (const [n, ...targets] of list) await online.db.query('insert into public.days (day, items) values ($1, $2)', [ago(n), JSON.stringify(targets.map(target => ({ target, note: 'Note privée ' + target })))]); };
+test('the owner reads the list of the day, with what is carried over, and sees it change', async () => {
+  await days([1, 'features/RES-2'], [0, 'features/RES-2', 'features/RES-3']); const s = await open('owner', 'aujourdhui'); await s.page.waitForSelector('h1:has-text("Aujourd’hui")');
+  const main = await s.page.innerText('#main'); assert.match(main, /visible par vous seul/); assert.match(main, /0 sur 2/); assert.equal(main.match(/Reporté/g).length, 1); assert.match(main, /Jours précédents/); assert.equal(await s.page.title(), 'Aujourd’hui, Mission Tracker');
+  await s.page.waitForTimeout(600); assert.deepEqual(s.page.live, ['documents', 'days']); await days([0, 'features/RES-3']); s.page.change(); await s.page.waitForFunction(() => /0 sur 1/.test(document.querySelector('#main').innerText)); assert.deepEqual(s.problems, []); await s.close();
+});
+test('without a list for today, the page says so and keeps what is not finished', async () => {
+  await days([1, 'features/RES-2']); let s = await open('owner', 'aujourdhui'); assert.match(await s.page.innerText('#main'), /pas encore préparée[^]*Reporté/); await s.close(); await days(); s = await open('owner', 'aujourdhui'); assert.match(await s.page.innerText('#main'), /pas encore préparée/); assert.deepEqual(s.problems, []); await s.close();
+});
+test('a reader never meets the list of the day: no link, no request, no row', async () => {
+  await days([0, 'features/RES-2']); const s = await open('reader', 'aujourdhui'); await s.page.waitForTimeout(600); assert.match(await s.page.innerText('h1'), /Où en est le projet/); assert.doesNotMatch(await s.page.content(), /aujourdhui"|Note privée/); assert.doesNotMatch(await s.page.title(), /Aujourd/);
+  assert.ok(!s.page.calls.some(c => c.includes('/days'))); assert.deepEqual(s.page.live, ['documents']); assert.deepEqual(s.problems, []); await s.close();
+});
+test('the project still shows when the list of the day fails, and the page says so', async () => {
+  await online.db.exec('alter table public.days rename to days_away'); const s = await open('owner', 'aujourdhui'); assert.match(await s.page.innerText('#main'), /La liste ne se charge pas/); await s.page.click('#side a[href="#tableau"]'); await s.page.waitForSelector('.score'); await s.close(); await online.db.exec('alter table public.days_away rename to days');
+});
+test('the list of the day fits on a phone', async () => { await days([0, 'features/RES-2', 'features/RES-3']); const s = await open('owner', 'aujourdhui', { context: { viewport: { width: 390, height: 844 } } }); await s.page.waitForSelector('.mt-row'); assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await s.page.click('[data-act=more]'); assert.equal(await s.page.locator('#morenav a[href="#aujourdhui"]').count(), 1); await s.close(); });
 test('an old session asks to sign in again, and shows nothing', async () => {
   await online.db.exec("create or replace function private.session_ok() returns boolean language sql as 'select false'");
   const s = await open('reader'); assert.match(await s.text(), /Reconnectez-vous/); assert.doesNotMatch(await s.text(), SECRET); assert.equal(await s.page.locator('[data-act=signin]').count(), 2); assert.equal(await s.page.evaluate(() => localStorage.getItem('mt2-session')), null); await s.close();

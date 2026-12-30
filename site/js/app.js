@@ -5,7 +5,7 @@
   const { build, search, isoDay } = window.MODEL, V = window.VIEWS, { h, out, ic, status, state, btn } = V, raw_ = V.raw, $ = id => document.getElementById(id);
   const NAV = [['dash', 'Tableau de bord', 'tableau'], ['week', 'Cette semaine', 'semaine'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Chronologie', 'gantt'], ['list', 'Backlog', 'fonctionnalites'], ['lot', 'Lots', 'lots'], ['hist', 'Activité', 'historique'], ['doc', 'Rapports', 'comptes-rendus']];
   const REG = [['dec', 'Décisions et actions', 'decisions'], ['gate', 'Portes', 'portes'], ['test', 'Tests', 'tests'], ['risk', 'Risques', 'risques'], ['rules', 'Règles du projet', 'regles'], ['code', 'Codes et acronymes', 'codes']];
-  const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'];
+  const SOURCE = window.SOURCE, ACCESS = ['lock', 'Accès', 'acces'], DAY = ['today', 'Aujourd’hui', 'aujourdhui']; // DAY and ACCESS: owner only
   const wide = matchMedia('(min-width:761px)'), phone = matchMedia('(max-width:760px)');
   const S = { featView: 'tableau', featTab: 'toutes', filters: {}, regs: {}, sort: {}, kanOpen: new Set(), open: new Set(), ganttView: 'missions', ganttRange: phone.matches ? '3-semaines' : 'tout', histTab: 'tout', histPeriod: 'tout', decTab: 'a-traiter', testTab: 'tous', riskCell: '', report: '7j', canSave: true, wide: wide.matches };
   let raw = null, P = null, problem = '', who = '', stale = false, timer = 0, originals = {}, opened = false;
@@ -19,9 +19,9 @@
   function chrome() {
     const r = route().page, open = P ? P.decisions.filter(d => d.open).length : 0, themeB = h`<button type="button" data-act="theme">${ic(light() ? 'moon' : 'sun')}${light() ? 'Thème sombre' : 'Thème clair'}</button>`;
     const regs = REG.map(x => link(x, r === x[2], x[2] === 'decisions' ? open : 0));
-    $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div>${account()}${themeB}`);
+    $('side').innerHTML = out(h`<div class="brand"><strong>Mission Tracker</strong><span class="mt-meta">Projet ${P && P.meta.project || ''}</span></div><button type="button" class="searchbtn" data-act="search">${ic('search', 17)}<span>Rechercher</span><kbd>Ctrl K</kbd></button>${owner() && link(DAY, r === DAY[2])}${NAV.map(x => link(x, r === x[2]))}<div class="navh">Registres</div>${regs}<div class="grow"></div>${account()}${themeB}`);
     const b = [['dash', 'Tableau', 'tableau'], ['road', 'Roadmap', 'roadmap'], ['gantt', 'Chronologie', 'gantt'], ['dec', 'À traiter', 'decisions']], inB = b.some(x => x[2] === r);
-    $('morenav').innerHTML = out([NAV.filter(x => !b.some(y => y[2] === x[2])).map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
+    $('morenav').innerHTML = out([owner() && link(DAY, r === DAY[2]), NAV.filter(x => !b.some(y => y[2] === x[2])).map(x => link(x, r === x[2])), h`<div class="navh">Registres</div>`, regs, h`<div class="navh">Affichage</div>`, account(), themeB]);
     $('bottom').innerHTML = out([b.map(([i, l, p]) => h`<a href="#${p}"${p === r ? raw_(' aria-current="page"') : ''}>${ic(i, 21)}${l}</a>`), h`<button type="button" data-act="more"${inB ? '' : raw_(' aria-current="page"')}>${ic('menu', 21)}Plus</button>`]);
   }
 
@@ -31,7 +31,7 @@
   const settle = el => move_(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 170);
   /** Going to another page: it glides in from below for what comes later in the menu, from above for what comes before, and the
    *  mark of the menu slides along to its new place. The browser fades a picture of the old page, so the new one is ready at once. */
-  const place = r => [...NAV, ...REG, ACCESS].findIndex(x => x[2] === r.page) * 2 + (r.kind ? 1 : 0);
+  const place = r => [DAY, ...NAV, ...REG, ACCESS].findIndex(x => x[2] === r.page) * 2 + (r.kind ? 1 : 0);
   function glide(from, to, draw) {
     if (calm.matches || !document.startViewTransition) { draw(); settle($('main')); return; }
     const mark = () => $('side').querySelector('[aria-current]'), top = () => mark()?.getBoundingClientRect().top;
@@ -47,7 +47,7 @@
   function page() {
     const r = route();
     if (r.kind === 'f') return V.feature(P, r.id); if (r.kind === 't') return V.test(P, r.id); if (r.kind === 'r') return V.risk(P, r.id); if (r.kind === 'l') return V.lot(P, r.id);
-    const views = { tableau: () => V.dashboard(P), semaine: () => V.week(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), codes: () => V.glossary(P, S, r.id), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S) } : {}) };
+    const views = { tableau: () => V.dashboard(P), semaine: () => V.week(P), roadmap: () => V.roadmap(P, S), gantt: () => V.gantt(P, S), fonctionnalites: () => V.features(P, S), lots: () => V.lotsPage(P, S), regles: () => V.rules(P), codes: () => V.glossary(P, S, r.id), historique: () => V.history(P, S), 'comptes-rendus': () => V.reports(P, S), decisions: () => V.decisions(P, S, r.id), portes: () => V.gates(P, S, r.id), tests: () => V.tests(P, S), risques: () => V.risks(P, S), ...(owner() ? { acces: () => V.access(S), aujourdhui: () => V.day(P) } : {}) };
     return (views[r.page] || views.tableau)();
   }
   function render(keep) {
@@ -85,7 +85,7 @@
     if (first || list || same) { show(r, first, list, y); settle(first ? $('main') : list ? document.querySelector('.sticky') : null); } else glide(from || r, r, () => { if (P) show(r, first, list, y); });
     if (first) move_(document.querySelector('.score .mt-line'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], 600);
     if (r.page === 'acces' && owner()) members();
-    const all = [...NAV, ...REG, ACCESS].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
+    const all = [...NAV, ...REG, ...(owner() ? [DAY, ACCESS] : [])].find(x => x[2] === r.page); document.title = (all ? all[1] + ', ' : '') + 'Mission Tracker';
   }
   function show(r, first, list, y) {
     render(list);

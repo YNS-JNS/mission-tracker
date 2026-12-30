@@ -82,3 +82,11 @@ test('the help names every field that the database accepts, and no other', async
   }
 });
 test('the log holds no token, no address and nothing of the project', () => { const all = logs.join('\n'); assert.ok(logs.length > 50); assert.ok(!all.includes(good.split('.')[1])); assert.doesNotMatch(all, /@|RES-|Essai/); });
+
+test('the list of the day is written, then read with its titles', async () => {
+  const was = JSON.stringify((await base.db.query('select * from public.documents order by collection, id')).rows);
+  const w = await call('plan_day', { day: DAY, items: [{ target: 'features/RES-3', note: 'Livrer' }] }); assert.equal(w.error, false, w.text); assert.deepEqual(w.data, { day: DAY, items: 1, left: [] });
+  const [d] = (await call('read_days')).data; assert.equal(d.day, DAY); assert.equal(d.items[0].target, 'features/RES-3'); assert.ok(d.items[0].title && d.items[0].status); assert.equal(d.items[0].note, 'Livrer');
+  for (const [args, re] of [[{ day: 'demain', items: [] }, /must be a day/], [{ day: DAY }, /list of 5/], [{ day: DAY, items: [{ target: 'features/NOPE' }] }, /does not exist/], [{ day: '2020-01-01', items: [] }, /today or tomorrow/]]) { const r = await call('plan_day', args); assert.equal(r.error, true); assert.match(r.text, re); }
+  assert.equal(JSON.stringify((await base.db.query('select * from public.documents order by collection, id')).rows), was); await base.db.exec('delete from public.days');
+});
