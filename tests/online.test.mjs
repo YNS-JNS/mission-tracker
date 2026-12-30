@@ -83,6 +83,12 @@ test('the owner reads the list of the day, with what is carried over, and sees i
   const main = await s.page.innerText('#main'); assert.match(main, /visible par vous seul/); assert.match(main, /0 sur 2/); assert.equal(main.match(/Reporté/g).length, 1); assert.match(main, /Jours précédents/); assert.equal(await s.page.title(), 'Aujourd’hui, Mission Tracker');
   await s.page.waitForTimeout(600); assert.deepEqual(s.page.live, ['documents', 'days']); await days([0, 'features/RES-3']); s.page.change(); await s.page.waitForFunction(() => /0 sur 1/.test(document.querySelector('#main').innerText)); assert.deepEqual(s.problems, []); await s.close();
 });
+test('the list of the day has two groups: what is under way, and the rest', async () => {
+  await days([0, 'features/RES-1', 'features/RES-2']); const s = await open('owner', 'aujourdhui'); await s.page.waitForSelector('.mt-row'); const text = () => s.page.innerText('#main');
+  assert.match(await text(), /En cours[^]*RES-1[^]*À terminer aujourd’hui[^]*0 sur 1[^]*RES-2/);
+  await days([0, 'features/RES-1']); s.page.change(); await s.page.waitForFunction(() => /Rien d’autre n’est prévu/.test(document.querySelector('#main').innerText));
+  await days([0, 'features/RES-2']); s.page.change(); await s.page.waitForFunction(() => /Aucun travail de la liste n’est en cours/.test(document.querySelector('#main').innerText)); assert.deepEqual(s.problems, []); await s.close();
+});
 test('without a list for today, the page says so and keeps what is not finished', async () => {
   await days([1, 'features/RES-2']); let s = await open('owner', 'aujourdhui'); assert.match(await s.page.innerText('#main'), /pas encore préparée[^]*Reporté/); await s.close(); await days(); s = await open('owner', 'aujourdhui'); assert.match(await s.page.innerText('#main'), /pas encore préparée/); assert.deepEqual(s.problems, []); await s.close();
 });

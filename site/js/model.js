@@ -36,7 +36,7 @@
     const ready = !!all[0] && all[0].day === today, since = t => { let j = 0; while (all[j + 1] && all[j + 1].items.some(x => x.target === t)) j++; return all[j].day; };
     const items = all.length ? all[0].items.map(x => ({ item: find(x.target), note: x.note || '', since: since(x.target) })).filter(x => x.item && (ready || !x.item.done)) : [];
     const past = all.slice(ready ? 1 : 0).map(d => ({ day: d.day, items: d.items.map(x => find(x.target)).filter(Boolean).map(item => ({ item, done: item.done && !!item.finishedAt && item.finishedAt <= d.day })) }));
-    return { ready, day: all.length ? all[0].day : '', updatedAt: ready ? all[0].updated_at : '', items, done: items.filter(x => x.item.done).length, past };
+    return { ready, day: all.length ? all[0].day : '', updatedAt: ready ? all[0].updated_at : '', items, past };
   }
   function build(raw, today) {
     today = today || isoDay(new Date());

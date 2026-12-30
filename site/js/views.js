@@ -126,8 +126,11 @@
     const where = x => (x.feature ? x.feature.title : `Epic ${x.missionRef ? x.missionRef.order : ''}`);
     const line = ({ item: x, note, since }) => row([x.title, mark(x)], [where(x), note && [new Raw('<br>'), note], x.isBlocked && [new Raw('<br>'), 'Bloqué : ', linked(P, x.blocked.reason)], !x.done && since < P.today && [new Raw('<br>'), late(`Reporté, prévu depuis le ${short(since)}`)]], status(x.state), '#f-' + (x.feature || x).id);
     const none = t => h`<p class="muted" style="padding-bottom:10px">${t}</p>`, count = (a, b) => h`<span class="mt-meta">${a} sur ${b} ${b > 1 ? 'terminés' : 'terminé'}</span>`;
+    const running = x => ['en_cours', 'a_valider'].includes(x.item.status), now = D.items.filter(running), rest = D.items.filter(x => !running(x)), done = rest.filter(x => x.item.done).length;
     return [top(D.updatedAt && ` Mise à jour à ${time(D.updatedAt)}.`),
-      panel(D.ready ? 'À terminer aujourd’hui' : D.items.length ? `Non terminé le ${short(D.day)}` : 'À terminer aujourd’hui', [!D.ready && none('La liste d’aujourd’hui n’est pas encore préparée.'), D.items.map(line), D.ready && !D.items.length && none('Rien n’est prévu aujourd’hui.')], D.ready && D.items.length ? count(D.done, D.items.length) : ''),
+      !D.ready ? panel(D.items.length ? `Non terminé le ${short(D.day)}` : 'À terminer aujourd’hui', [none('La liste d’aujourd’hui n’est pas encore préparée.'), D.items.map(line)])
+        : [panel('En cours', now.length ? now.map(line) : none('Aucun travail de la liste n’est en cours.')),
+          panel('À terminer aujourd’hui', rest.length ? rest.map(line) : none(now.length ? 'Rien d’autre n’est prévu aujourd’hui.' : 'Rien n’est prévu aujourd’hui.'), rest.length ? count(done, rest.length) : '')],
       D.past.length ? panel('Jours précédents', D.past.map(d => row(cap(fmt(d.day, { weekday: 'long', day: 'numeric', month: 'long' })), d.items.map((x, i) => [i ? ', ' : '', h`<a href="#f-${(x.item.feature || x.item).id}">${x.item.title}</a>`]), count(d.items.filter(x => x.done).length, d.items.length)))) : '',
       h`<p class="mt-meta">Chaque ligne renvoie à un ticket du projet. L’avancement général change seulement quand ce ticket est terminé.</p>`];
   }
